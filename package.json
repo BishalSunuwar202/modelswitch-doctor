@@ -14,11 +14,13 @@
     "typecheck": "tsc --noEmit",
     "check:claude": "tsx src/checks/claude.ts",
     "check:flagsmith": "tsx src/checks/flagsmith.ts",
-    "prepare": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks || true",
     "check:generate": "tsx src/checks/generate.ts",
+    "check:experiment": "tsx src/checks/experiment.ts",
     "bank:collect": "tsx src/bank/collect.ts",
     "bank:run": "tsx src/bank/run.ts",
     "sim": "tsx src/sim/run.ts",
+    "check:app": "tsx src/checks/app.ts",
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {

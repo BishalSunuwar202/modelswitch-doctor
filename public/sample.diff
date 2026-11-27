@@ -1,0 +1,93 @@
+diff --git a/src/http/client.ts b/src/http/client.ts
+index 4c1e2a9..b7d03f1 100644
+--- a/src/http/client.ts
++++ b/src/http/client.ts
+@@ -1,18 +1,45 @@
+ import { logger } from "../logger";
+
+ export interface RequestOptions {
+   method?: "GET" | "POST" | "PUT" | "DELETE";
+   body?: unknown;
+   headers?: Record<string, string>;
++  /** How many times to retry on a 429 or 5xx response. Defaults to 3. */
++  retries?: number;
+ }
+
++const RETRYABLE = new Set([429, 500, 502, 503, 504]);
++
++function backoffMs(attempt: number, retryAfter: string | null): number {
++  const seconds = Number(retryAfter);
++  if (retryAfter !== null && Number.isFinite(seconds)) {
++    return seconds * 1000;
++  }
++  // 250ms, 500ms, 1s ... plus up to 100ms of jitter so clients don't retry in lockstep.
++  return 250 * 2 ** attempt + Math.random() * 100;
++}
++
++const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
++
+ export async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+-  const response = await fetch(url, {
+-    method: options.method ?? "GET",
+-    headers: { "content-type": "application/json", ...options.headers },
+-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+-  });
+-  if (!response.ok) {
+-    logger.error(`Request to ${url} failed with ${response.status}`);
+-    throw new Error(`HTTP ${response.status}`);
++  const retries = options.retries ?? 3;
++  for (let attempt = 0; ; attempt++) {
++    const response = await fetch(url, {
++      method: options.method ?? "GET",
++      headers: { "content-type": "application/json", ...options.headers },
++      body: options.body === undefined ? undefined : JSON.stringify(options.body),
++    });
++    if (response.ok) {
++      return (await response.json()) as T;
++    }
++    if (!RETRYABLE.has(response.status) || attempt >= retries) {
++      logger.error(`Request to ${url} failed with ${response.status} after ${attempt + 1} attempt(s)`);
++      throw new Error(`HTTP ${response.status}`);
++    }
++    const wait = backoffMs(attempt, response.headers.get("retry-after"));
++    logger.warn(`Request to ${url} got ${response.status}, retrying in ${Math.round(wait)}ms`);
++    await sleep(wait);
+   }
+-  return (await response.json()) as T;
+ }
+diff --git a/test/http/client.test.ts b/test/http/client.test.ts
+index 2f9a811..8e4c5d2 100644
+--- a/test/http/client.test.ts
++++ b/test/http/client.test.ts
+@@ -22,3 +22,31 @@ describe("request", () => {
+     await expect(request("/missing")).rejects.toThrow("HTTP 404");
+   });
++
++  it("retries a 503 and returns the later success", async () => {
++    fetchMock
++      .mockResolvedValueOnce(new Response(null, { status: 503 }))
++      .mockResolvedValueOnce(Response.json({ ok: true }));
++
++    await expect(request("/flaky")).resolves.toEqual({ ok: true });
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++  });
++
++  it("honours Retry-After on a 429", async () => {
++    vi.useFakeTimers();
++    fetchMock
++      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "retry-after": "2" } }))
++      .mockResolvedValueOnce(Response.json({ ok: true }));
++
++    const pending = request("/limited");
++    await vi.advanceTimersByTimeAsync(2000);
++    await expect(pending).resolves.toEqual({ ok: true });
++    vi.useRealTimers();
++  });
++
++  it("does not retry a 400", async () => {
++    fetchMock.mockResolvedValueOnce(new Response(null, { status: 400 }));
++
++    await expect(request("/bad", { retries: 5 })).rejects.toThrow("HTTP 400");
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++  });
+ });
