@@ -1,0 +1,26 @@
+# Render Blueprint for the PR Describer web app (free plan, one Node web service).
+# Secrets are set in the Render dashboard (sync: false), never here.
+services:
+  - type: web
+    name: pr-describer
+    runtime: node
+    plan: free
+    # --include=dev: Render may set NODE_ENV=production, and plain `npm ci` would then skip TypeScript.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24" # matches local development; Node 20 is past end of life
+      # Real visitors go to the Production environment. Not a secret.
+      - key: FLAGSMITH_ENVIRONMENT
+        value: production
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Only the Production key: the live server picks its key from FLAGSMITH_ENVIRONMENT.
+      - key: FLAGSMITH_SERVER_KEY
+        sync: false
+      - key: SPEND_CAP_USD
+        sync: false
+      # Optional: RATE_LIMIT_PER_HOUR (default 10) and TRACK_LIMIT_PER_HOUR (default 60).
+      # PORT is set by Render.

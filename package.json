@@ -20,6 +20,7 @@
     "bank:collect": "tsx src/bank/collect.ts",
     "bank:run": "tsx src/bank/run.ts",
     "sim": "tsx src/sim/run.ts",
+    "check:app": "tsx src/checks/app.ts",
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
