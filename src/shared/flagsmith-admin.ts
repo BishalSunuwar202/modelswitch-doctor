@@ -18,6 +18,16 @@ export const PR_MODEL_FEATURE_ID = 307119;
 export type RolloutDecision = "control" | "variant" | "disable";
 export type ExpectedDirection = "increase" | "decrease" | "not_increase" | "not_decrease";
 
+export interface VariantWeightChange {
+  environmentId: number; // the integer id from getEnvironment(), not the client key
+  featureId: number;
+  enabled: boolean;
+  value: string; // the control value, e.g. "opus"
+  optionId: number; // multivariate option id, e.g. 38192 for haiku
+  percent: number; // share of identities that get the option
+  description: string;
+}
+
 export class FlagsmithAdminError extends Error {
   constructor(
     readonly status: number,
@@ -38,8 +48,14 @@ export class FlagsmithAdmin {
     this.apiKey = apiKey;
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const url = `${API_BASE}/environments/${this.envKey}${path}`;
+  // Paths under /environments/{env key}.
+  private request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return this.requestApi<T>(method, `/environments/${this.envKey}${path}`, body);
+  }
+
+  // Any path under /api/v1. Used where Flagsmith keys the path by the integer environment id.
+  private async requestApi<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const url = `${API_BASE}${path}`;
     const response = await fetch(url, {
       method,
       headers: {
@@ -94,6 +110,30 @@ export class FlagsmithAdmin {
   // through versions (create, edit, publish), not a PUT on this endpoint.
   listFeatureStates(featureId: number): Promise<unknown> {
     return this.request("GET", `/featurestates/?feature=${featureId}`);
+  }
+  listFeatureVersions(environmentId: number, featureId: number): Promise<unknown> {
+    return this.requestApi("GET", `/environments/${environmentId}/features/${featureId}/versions/`);
+  }
+  // v2 versioning: creates and publishes a new version of the feature's environment default, with
+  // the given variant weight. `enabled` and `value` should be copied from the current state so only
+  // the weight changes. The control share is 100 minus `percent`.
+  setVariantWeight(change: VariantWeightChange): Promise<unknown> {
+    const { environmentId, featureId, enabled, value, optionId, percent, description } = change;
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+      throw new RangeError(`percent must be an integer 0-100, got ${percent}`);
+    }
+    return this.requestApi("POST", `/environments/${environmentId}/features/${featureId}/versions/`, {
+      description,
+      publish_immediately: true,
+      feature_states_to_update: [
+        {
+          feature_segment: null,
+          enabled,
+          feature_state_value: { type: "unicode", string_value: value },
+          multivariate_feature_state_values: [{ multivariate_feature_option: optionId, percentage_allocation: percent }],
+        },
+      ],
+    });
   }
   // Ends the experiment and sets what the flag serves afterwards.
   completeExperiment(id: number, decision: RolloutDecision, rolloutVariant?: number): Promise<unknown> {
