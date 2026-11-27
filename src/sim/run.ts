@@ -87,8 +87,9 @@ try {
       flag = await flagsmith.getExperimentFlag(PR_MODEL_FLAG, identifier); // records the exposure
     }
     const arm = armFromFlagValue(flag.value);
+    const enrolled = flag instanceof Flag && flag.experiment?.inExperiment === true;
     if (flag.isDefault) defaultFlags++;
-    if (flag instanceof Flag && flag.experiment?.inExperiment) inExperiment++;
+    if (enrolled) inExperiment++;
 
     const s = stats[arm];
     s.identities++;
@@ -98,8 +99,8 @@ try {
         flagsmith.trackExposureEvent(PR_MODEL_FLAG, { identifier, value: flag.value });
         s.exposures++;
       }
-    } else {
-      s.exposures++;
+    } else if (enrolled) {
+      s.exposures++; // getExperimentFlag records one only for identities in a running experiment
     }
 
     const output = pick(rng, pool).arms[arm];
