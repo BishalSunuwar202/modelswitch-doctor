@@ -1,0 +1,183 @@
+{
+  "env": "simulation",
+  "takenAt": "2026-11-27T13:29:05.180Z",
+  "experiment": {
+    "id": 1434,
+    "feature": {
+      "id": 307119,
+      "name": "pr_model",
+      "type": "MULTIVARIATE",
+      "initial_value": "opus",
+      "multivariate_options": [
+        {
+          "id": 38192,
+          "uuid": "da2785a9-9e90-4654-8964-c61389de321b",
+          "type": "unicode",
+          "integer_value": null,
+          "string_value": "haiku",
+          "boolean_value": null,
+          "default_percentage_allocation": 0,
+          "key": "haiku"
+        }
+      ]
+    },
+    "name": "PR model: broken exposure logging",
+    "hypothesis": "Same test as the Opus vs Haiku experiment, run with a deliberate exposure-logging bug (30% of Haiku exposures dropped) so the Experiment Doctor can show it catches a sample-ratio mismatch.",
+    "status": "running",
+    "metrics": [
+      {
+        "id": 1757,
+        "metric": 1469,
+        "metric_name": "Copy rate",
+        "aggregation": "occurrence",
+        "direction": "up",
+        "expected_direction": "not_decrease",
+        "created_at": "2026-11-27T13:26:17.104971Z"
+      },
+      {
+        "id": 1758,
+        "metric": 1470,
+        "metric_name": "Cost per generation",
+        "aggregation": "mean",
+        "direction": "down",
+        "expected_direction": "decrease",
+        "created_at": "2026-11-27T13:26:17.105042Z"
+      }
+    ],
+    "experiment_rollout": {
+      "enabled": true,
+      "rollout_percentage": 100,
+      "feature_state_value": {
+        "type": "string",
+        "value": "opus"
+      },
+      "multivariate_feature_state_values": [
+        {
+          "multivariate_feature_option": 38192,
+          "percentage_allocation": 50
+        }
+      ],
+      "audience": {
+        "match": "any",
+        "segments": []
+      }
+    },
+    "created_at": "2026-11-27T13:26:17.101572Z",
+    "updated_at": "2026-11-27T13:26:18.284753Z",
+    "started_at": "2026-11-27T13:26:18.272246Z",
+    "ended_at": null,
+    "rollout_decision": null,
+    "rollout_variant": null
+  },
+  "exposures": {
+    "exposures": {
+      "as_of": "2026-11-27T13:28:44.377205Z",
+      "last_error_at": null,
+      "refresh_requested_at": "2026-11-27T13:28:44.325117Z",
+      "payload": {
+        "timeseries": {
+          "points": [
+            {
+              "bucket": "2026-11-27T13:00:00+00:00",
+              "new_identities": {
+                "opus": 196,
+                "haiku": 142,
+                "control": 1
+              }
+            }
+          ],
+          "granularity": "hour"
+        },
+        "excluded_identities": 0
+      },
+      "is_final": false
+    }
+  },
+  "results": {
+    "results": {
+      "as_of": "2026-11-27T13:28:45.171583Z",
+      "last_error_at": null,
+      "refresh_requested_at": "2026-11-27T13:28:45.096880Z",
+      "payload": {
+        "metrics": [
+          {
+            "variants": {
+              "opus": {
+                "n": 196,
+                "sum": 110,
+                "sum_squares": 110
+              },
+              "haiku": {
+                "n": 142,
+                "sum": 63,
+                "sum_squares": 63
+              },
+              "control": {
+                "n": 1,
+                "sum": 0,
+                "sum_squares": 0
+              }
+            },
+            "inference": {
+              "opus": null,
+              "haiku": null
+            },
+            "metric_id": 1469,
+            "conversions_timeseries": {
+              "points": [
+                {
+                  "bucket": "2026-11-27T13:00:00+00:00",
+                  "converted_identities": {
+                    "opus": 110,
+                    "haiku": 63
+                  }
+                }
+              ],
+              "granularity": "hour"
+            }
+          },
+          {
+            "variants": {
+              "opus": {
+                "n": 196,
+                "sum": 3.6685759999999994,
+                "sum_squares": 0.08605100163200004
+              },
+              "haiku": {
+                "n": 142,
+                "sum": 0.07464289999999998,
+                "sum_squares": 0.00005300094417000002
+              },
+              "control": {
+                "n": 1,
+                "sum": 0,
+                "sum_squares": 0
+              }
+            },
+            "inference": {
+              "opus": null,
+              "haiku": null
+            },
+            "metric_id": 1470,
+            "conversions_timeseries": null
+          }
+        ],
+        "srm_p_value": null,
+        "exposures_timeseries": {
+          "points": [
+            {
+              "bucket": "2026-11-27T13:00:00+00:00",
+              "new_identities": {
+                "opus": 196,
+                "haiku": 142,
+                "control": 1
+              }
+            }
+          ],
+          "granularity": "hour"
+        }
+      },
+      "is_final": false
+    }
+  }
+}
