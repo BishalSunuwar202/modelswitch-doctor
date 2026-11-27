@@ -1,0 +1,64 @@
+diff --git a/crates/printer/src/standard.rs b/crates/printer/src/standard.rs
+index f045ef7dc..cc641b71a 100644
+--- a/crates/printer/src/standard.rs
++++ b/crates/printer/src/standard.rs
+@@ -1504,6 +1504,23 @@ impl<'a, M: Matcher, W: WriteColor> StandardImpl<'a, M, W> {
+         } else {
+             self.wtr().borrow_mut().reset()?;
+         }
++        let bg = self.config().colors.matched().bg().is_some();
++        let mut wtr = self.wtr().borrow_mut();
++        // When a match wraps and scrolls the terminal, newly exposed cells can
++        // inherit its background color. Resetting the color leaves those cells
++        // unchanged, so \x1b[K (erase to end of line) clears them.
++        // See https://bugzilla.gnome.org/show_bug.cgi?id=754596
++        //
++        // Unlike termcolor's set_color/reset methods, this raw escape requires
++        // an ANSI writer. For termcolor's writers, supports_hyperlinks() is
++        // true for ANSI and false for no-color and legacy Windows writers.
++        //
++        // Write directly to the underlying writer so the escape isn't counted
++        // as printed text.
++        if bg && wtr.supports_hyperlinks() {
++            const ERASE_IN_LINE: &[u8] = b"\x1b[K";
++            wtr.get_mut().write_all(ERASE_IN_LINE)?;
++        }
+         self.in_color_match.set(false);
+         Ok(())
+     }
+diff --git a/tests/feature.rs b/tests/feature.rs
+index 113298043..4aabc3f7a 100644
+--- a/tests/feature.rs
++++ b/tests/feature.rs
+@@ -1203,3 +1203,31 @@ rgtest!(stop_on_nonmatch, |dir: Dir, mut cmd: TestCommand| {
+     cmd.args(&["--stop-on-nonmatch", "[235]"]);
+     eqnice!("test:line2\ntest:line3\n", cmd.stdout());
+ });
++
++// See: https://github.com/BurntSushi/ripgrep/pull/3630
++rgtest!(color_background_cleanup, |dir: Dir, _: TestCommand| {
++    dir.create("one", "before me after\n");
++    dir.create("two", "before me after\n");
++    for threads in ["1", "2"] {
++        for (color, spec, should_clear) in [
++            ("ansi", "match:bg:blue", true),
++            ("ansi", "match:fg:white", false),
++            ("never", "match:bg:blue", false),
++        ] {
++            let mut cmd = dir.command();
++            cmd.args(&[
++                "--threads",
++                threads,
++                "--color",
++                color,
++                "--colors=match:none",
++                "--colors",
++                spec,
++                "me",
++                ".",
++            ]);
++            let output = cmd.stdout();
++            assert_eq!(output.contains("\x1b[K"), should_clear);
++        }
++    }
++});

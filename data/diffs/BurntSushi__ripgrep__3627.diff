@@ -1,0 +1,157 @@
+diff --git a/crates/core/flags/defs.rs b/crates/core/flags/defs.rs
+index 45e276396..d7d91de4e 100644
+--- a/crates/core/flags/defs.rs
++++ b/crates/core/flags/defs.rs
+@@ -7103,6 +7103,11 @@ impl Flag for Threads {
+ This flag sets the approximate number of threads to use. A value of \fB0\fP
+ (which is the default) causes ripgrep to choose the thread count using
+ heuristics.
++.sp
++Setting the \fBRIPGREP_THREADS\fP environment variable has the same effect as
++passing this flag when \fB--threads\fP is not explicitly set on the command
++line. A value of \fB0\fP in the environment variable also selects the default
++heuristic thread count.
+ "
+     }
+ 
+diff --git a/crates/core/flags/doc/template.rg.1 b/crates/core/flags/doc/template.rg.1
+index ac3e60779..f29c9c5ef 100644
+--- a/crates/core/flags/doc/template.rg.1
++++ b/crates/core/flags/doc/template.rg.1
+@@ -18,6 +18,8 @@ rg \- recursively search the current directory for lines matching a pattern
+ .sp
+ \fBrg\fP [\fIOPTIONS\fP] \fB\-\-files\fP [\fIPATH\fP...]
+ .sp
++\fBrg\fP [\fIOPTIONS\fP] \fB\-\-generate\fP \fIKIND\fP
++.sp
+ \fBrg\fP [\fIOPTIONS\fP] \fB\-\-type\-list\fP
+ .sp
+ \fIcommand\fP | \fBrg\fP [\fIOPTIONS\fP] \fIPATTERN\fP
+@@ -368,6 +370,18 @@ in which case, the \fB\-\-case\-sensitive\fP flag would override the
+ \fB\-\-smart\-case\fP flag.
+ .
+ .
++.SH ENVIRONMENT VARIABLES
++ripgrep uses environment variables in some cases to alter its runtime behavior:
++.sp
++\fBRIPGREP_CONFIG_PATH\fP is used to specify a single path to ripgrep's
++configuration file, as documented in the previous section.
++.sp
++\fBRIPGREP_THREADS\fP will set the default thread count for use by ripgrep.
++This might be useful in multi-user systems to limit resource usage by
++default. Any \fB-j/--threads\fP setting on the command line, including in a
++configuration file, overrides this environment variable.
++.
++.
+ .SH SHELL COMPLETION
+ Shell completion files are included in the release tarball for Bash, Fish, Zsh
+ and PowerShell.
+diff --git a/crates/core/flags/hiargs.rs b/crates/core/flags/hiargs.rs
+index a9c48926a..4acb4b196 100644
+--- a/crates/core/flags/hiargs.rs
++++ b/crates/core/flags/hiargs.rs
+@@ -7,6 +7,8 @@ use std::{
+     path::{Path, PathBuf},
+ };
+ 
++use anyhow::Context;
++
+ use {
+     bstr::{BString, ByteSlice, io::BufReadExt},
+     grep::printer::{ColorSpecs, SummaryKind},
+@@ -167,12 +169,25 @@ impl HiArgs {
+         };
+         let path_terminator = if low.null { Some(b'\x00') } else { None };
+         let quit_after_match = stats.is_none() && low.quiet;
++        let env_threads =
++            if low.threads.is_none() { threads_from_env()? } else { None };
+         let threads = if low.sort.is_some() || paths.is_one_file {
+             1
+         } else if let Some(threads) = low.threads {
++            log::trace!("using thread count {threads} from CLI");
++            threads
++        } else if let Some(threads) = env_threads {
++            log::trace!(
++                "using thread count {threads} from \
++                 RIPGREP_THREADS environment variable",
++            );
+             threads
+         } else {
+-            std::thread::available_parallelism().map_or(1, |n| n.get()).min(12)
++            let threads = default_thread_count();
++            log::trace!(
++                "using default thread count heuristic: {threads} threads",
++            );
++            threads
+         };
+         log::debug!("using {threads} thread(s)");
+         let with_filename = low
+@@ -1348,6 +1363,26 @@ fn types(low: &LowArgs) -> anyhow::Result<ignore::types::Types> {
+     Ok(builder.build()?)
+ }
+ 
++/// Use "heuristics" to determine the default thread count.
++fn default_thread_count() -> usize {
++    std::thread::available_parallelism().map_or(1, |n| n.get()).min(12)
++}
++
++/// Find the thread count from an environment variable.
++///
++/// This returns an error if the environment variable is set to something that
++/// cannot be parsed into a `usize`.
++fn threads_from_env() -> anyhow::Result<Option<usize>> {
++    let Some(raw) = std::env::var_os("RIPGREP_THREADS") else {
++        return Ok(None);
++    };
++    let raw = raw.to_string_lossy();
++    let threads = raw
++        .parse::<usize>()
++        .with_context(|| format!("invalid RIPGREP_THREADS value: {raw:?}"))?;
++    Ok(if threads == 0 { None } else { Some(threads) })
++}
++
+ /// Builds the glob "override" matcher from the CLI `-g/--glob` and `--iglob`
+ /// flags.
+ fn globs(
+diff --git a/tests/feature.rs b/tests/feature.rs
+index 1424249de..113298043 100644
+--- a/tests/feature.rs
++++ b/tests/feature.rs
+@@ -618,6 +618,37 @@ rgtest!(f948_exit_code_error, |dir: Dir, mut cmd: TestCommand| {
+     cmd.assert_exit_code(2);
+ });
+ 
++// See: https://github.com/BurntSushi/ripgrep/issues/3317
++rgtest!(f3317_ripgrep_threads_env, |dir: Dir, mut cmd: TestCommand| {
++    dir.create("file", "needle haystack");
++    cmd.cmd().env("RIPGREP_THREADS", "1");
++    cmd.arg("needle").arg("file");
++    cmd.assert_exit_code(0);
++});
++
++// See: https://github.com/BurntSushi/ripgrep/issues/3317
++rgtest!(
++    f3317_ripgrep_threads_env_invalid,
++    |dir: Dir, mut cmd: TestCommand| {
++        dir.create("a", "needle");
++        dir.create("b", "needle");
++        cmd.cmd().env("RIPGREP_THREADS", "nope");
++        cmd.arg("needle").arg(".");
++        cmd.assert_exit_code(2);
++    }
++);
++
++// See: https://github.com/BurntSushi/ripgrep/issues/3317
++rgtest!(
++    f3317_ripgrep_threads_cli_overrides_env,
++    |dir: Dir, mut cmd: TestCommand| {
++        dir.create("file", "needle");
++        cmd.cmd().env("RIPGREP_THREADS", "nope");
++        cmd.arg("--threads").arg("1").arg("needle").arg("file");
++        cmd.assert_exit_code(0);
++    }
++);
++
+ // See: https://github.com/BurntSushi/ripgrep/issues/917
+ rgtest!(f917_trim, |dir: Dir, mut cmd: TestCommand| {
+     const SHERLOCK: &'static str = "\

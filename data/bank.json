@@ -1,0 +1,2008 @@
+{
+  "version": 1,
+  "judgeModel": "claude-sonnet-5-5",
+  "spentUsd": 1.3313300000000001,
+  "skipped": [],
+  "entries": [
+    {
+      "id": "BurntSushi__ripgrep__3626",
+      "source": {
+        "id": "BurntSushi__ripgrep__3626",
+        "owner": "BurntSushi",
+        "repo": "ripgrep",
+        "number": 3626,
+        "title": "printer: retry multiline match discovery without the lookahead cap",
+        "url": "https://github.com/BurntSushi/ripgrep/pull/3626",
+        "repoUrl": "https://github.com/BurntSushi/ripgrep",
+        "license": "Unlicense",
+        "mergedAt": "2026-11-22T17:08:22Z",
+        "chars": 3084
+      },
+      "diffChars": 3084,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes a case in multi-line mode where a match could be lost when the printer re-searched a matched range. In `find_iter_at_in_context`, the haystack is capped at `MAX_LOOK_AHEAD` bytes past the end of the range. A pattern with a long look-ahead could find nothing in that capped buffer. Now, if the capped search finds nothing, the printer retries on the full buffer. The regression test points to issue #3503.\n\n## Changes\n- **`crates/printer/src/util.rs`, `find_iter_at_in_context`**\n  - The truncated haystack is now held in a new `capped` binding, so the original `bytes` stays available. The `mut` was removed from the `bytes` parameter.\n  - The function records whether the capped search reported any match inside `range`.\n  - In multi-line mode, if nothing was found and `capped` is shorter than `bytes`, it runs the search again on the full `bytes`.\n  - The single-line path works as before: it trims the line terminator and searches once.\n- **`tests/regression.rs`**\n  - Adds the `r3503` test, which runs only with PCRE2. It uses `--multiline --column` with the pattern `(?s)^ *pub fn(?=.{0,250} self\\s*[}])` against a file containing a 200-character padding line. It expects `1:1:    pub fn foo(`.\n\n## How to test\n1. Run `cargo test --features pcre2 --test integration r3503`. The test returns early without PCRE2.\n2. Run the full suite with `cargo test --all --features pcre2` to check for regressions in multi-line and column output.\n\n## Notes\n- The fallback runs only when the capped search finds nothing in a multi-line search. In that case the matcher runs a second time over the whole remaining buffer, which may cost more on large inputs.",
+          "usd": 0.019168,
+          "inputTokens": 1792,
+          "outputTokens": 600,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "Description accurately reflects the diff (capped binding, found flag, fallback retry, r3503 test), with only minor risk in the test command's exact target name and a mild phrase about 'printer re-searched'.",
+            "usd": 0.006086,
+            "inputTokens": 2593,
+            "outputTokens": 90
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nFixes a multiline search bug in the printer where a match whose lookahead extends past `MAX_LOOK_AHEAD` bytes could be missed. When the capped search finds nothing, the printer now retries against the full buffer. A regression test covers this case for PCRE2.\n\n## Changes\n- `crates/printer/src/util.rs` (`find_iter_at_in_context`):\n  - The bytes slice is no longer `mut`. The capped slice is bound to `capped`, computed from the multiline or single-line branch.\n  - Tracks whether any match was found in the capped search.\n  - If no match was found, the search is multiline, and `capped` is shorter than `bytes`, it reruns `find_iter_at` on the full `bytes` buffer.\n- `tests/regression.rs`: adds `r3503`, which runs a multiline PCRE2 search with a lookahead (`(?=.{0,250} self...)`) over input padded with 200 `x` characters. It checks that the match is reported at `1:1`. The test is skipped unless the test directory is PCRE2-backed.\n\n## How to test\n- Run the regression test: `cargo test r3503`. It only exercises the fix when run with the PCRE2 backend enabled.\n- Run the full printer and regression suites: `cargo test -p grep-printer` and `cargo test --test regression`.\n- Manually: create a file with `    pub fn foo(`, then 200 `x` characters on the next line, then `    self }` on the line after. Run `rg -U --column '(?s)^ *pub fn(?=.{0,250} self\\s*[}])' file` with `-P`. The match should be printed.\n\n## Notes\n- The fallback search runs over the full buffer only when the capped search finds nothing. This can add work for multiline searches with no matches near the cap.",
+          "usd": 0.00047870000000000003,
+          "inputTokens": 1792,
+          "outputTokens": 599,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "Accurately describes the diff (capped slice, found flag, fallback retry, r3503 test), but the manual repro is slightly off (says the match should be printed, with -P placed awkwardly) and MAX_LOOK_AHEAD value is not stated, so it needs minor tweaks.",
+            "usd": 0.006364,
+            "inputTokens": 2592,
+            "outputTokens": 118
+          }
+        }
+      }
+    },
+    {
+      "id": "BurntSushi__ripgrep__3627",
+      "source": {
+        "id": "BurntSushi__ripgrep__3627",
+        "owner": "BurntSushi",
+        "repo": "ripgrep",
+        "number": 3627,
+        "title": "feat: support RIPGREP_THREADS environment variable (#3317)",
+        "url": "https://github.com/BurntSushi/ripgrep/pull/3627",
+        "repoUrl": "https://github.com/BurntSushi/ripgrep",
+        "license": "Unlicense",
+        "mergedAt": "2026-11-22T18:39:17Z",
+        "chars": 5831
+      },
+      "diffChars": 5831,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds support for a `RIPGREP_THREADS` environment variable that sets the default thread count when `-j/--threads` is not given on the command line. The man page also gets a new \"ENVIRONMENT VARIABLES\" section. Tests reference issue #3317.\n\n## Changes\n**Thread selection (`crates/core/flags/hiargs.rs`)**\n- New `threads_from_env()` reads `RIPGREP_THREADS`. It is consulted only when `--threads` is unset (CLI or config file).\n- Precedence is: forced `1` (sorting or a single file), then CLI `--threads`, then `RIPGREP_THREADS`, then the heuristic default.\n- A value of `0` falls back to the heuristic. A value that is not a non-negative integer returns an error (`invalid RIPGREP_THREADS value: ...`).\n- The heuristic is extracted into `default_thread_count()`. Behavior is unchanged: available parallelism, capped at 12.\n- Added `log::trace!` messages showing which source chose the thread count.\n\n**Docs**\n- `defs.rs`: the `--threads` help text now describes `RIPGREP_THREADS`.\n- `template.rg.1`: new ENVIRONMENT VARIABLES section covering `RIPGREP_CONFIG_PATH` and `RIPGREP_THREADS`, and a new `rg [OPTIONS] --generate KIND` synopsis line.\n\n**Tests (`tests/feature.rs`)**\n- A valid env value searches successfully.\n- An invalid env value exits with code 2.\n- CLI `--threads` overrides an invalid env value.\n\n## How to test\n1. Run `cargo test f3317`.\n2. Run `RIPGREP_THREADS=2 rg --trace foo .` and confirm the trace log reports the env variable as the source.\n3. Run `RIPGREP_THREADS=2 rg -j4 --trace foo .` and confirm the CLI value wins.\n4. Run `RIPGREP_THREADS=abc rg foo .` and confirm it errors with exit code 2.\n5. Run `RIPGREP_THREADS=0 rg --trace foo .` and confirm the default heuristic is used.\n\n## Notes\n- An invalid `RIPGREP_THREADS` value is a hard error. It is ignored only when `--threads` is set.\n- The `--generate` synopsis addition is a separate man page fix included in this diff.",
+          "usd": 0.028864,
+          "inputTokens": 3116,
+          "outputTokens": 820,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Description matches the diff on precedence, the 0 fallback, the invalid-value error, docs, tests and the --generate synopsis, and the testing steps are usable; the only small issues are the loose 'CLI or config file' phrasing and minor details like 'Tests reference issue #3317'.",
+            "usd": 0.009454,
+            "inputTokens": 4137,
+            "outputTokens": 118
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\n\nThis adds a `RIPGREP_THREADS` environment variable that sets the default thread count when `-j/--threads` is not given. An explicit thread count on the command line takes precedence, and an invalid value is a hard error.\n\n## Changes\n\n- **`crates/core/flags/hiargs.rs`**\n  - Reads `RIPGREP_THREADS` via a new `threads_from_env()` helper. A value of `0` is treated as \"use the default heuristic\". Unparseable values return an error with context.\n  - Thread selection order: single-file or `--sort` forces 1 thread, then CLI `--threads`, then the environment variable, then the default heuristic.\n  - The default heuristic moved into `default_thread_count()` with no change in behavior (`available_parallelism()` capped at 12).\n  - Adds trace logging for which source supplied the thread count.\n- **`crates/core/flags/defs.rs`**: The `--threads` help text documents the environment variable.\n- **`crates/core/flags/doc/template.rg.1`**\n  - Adds a `rg [OPTIONS] --generate KIND` synopsis line.\n  - Adds an ENVIRONMENT VARIABLES section covering `RIPGREP_CONFIG_PATH` and `RIPGREP_THREADS`.\n- **`tests/feature.rs`**: Adds three tests for the environment variable: a valid value, an invalid value (exit code 2), and CLI `--threads` overriding an invalid environment value.\n\n## How to test\n\n1. Run `cargo test feature f3317` to run the new tests.\n2. Manually: `RIPGREP_THREADS=1 rg needle .` should search normally.\n3. `RIPGREP_THREADS=nope rg needle .` should fail with an error mentioning `RIPGREP_THREADS` and exit with code 2.\n4. `RIPGREP_THREADS=nope rg -j1 needle .` should succeed, because the CLI flag skips the environment lookup.\n5. `RIPGREP_THREADS=0 rg needle .` should use the default thread count.\n6. Check `rg --help` and the man page template for the new documentation.\n\n## Notes\n\n- An invalid `RIPGREP_THREADS` value is an error even when the thread count would otherwise be forced to 1 (for example with `--sort` or a single file), because the environment variable is parsed before that check.\n- The environment variable is only consulted when `--threads` is not set. A thread count from a configuration file is passed through the same CLI path, so it also overrides the environment variable.",
+          "usd": 0.0008976,
+          "inputTokens": 3116,
+          "outputTokens": 1172,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Description matches the diff closely, including subtle behavior like parsing the env var before the single-file/sort check, with usable test steps; only minor unverifiable details (the `rg --help` check and the exit-code claim for the manual run) keep it from a perfect score.",
+            "usd": 0.0094,
+            "inputTokens": 4165,
+            "outputTokens": 107
+          }
+        }
+      }
+    },
+    {
+      "id": "BurntSushi__ripgrep__3628",
+      "source": {
+        "id": "BurntSushi__ripgrep__3628",
+        "owner": "BurntSushi",
+        "repo": "ripgrep",
+        "number": 3628,
+        "title": "chore(release): 16.0.0",
+        "url": "https://github.com/BurntSushi/ripgrep/pull/3628",
+        "repoUrl": "https://github.com/BurntSushi/ripgrep",
+        "license": "Unlicense",
+        "mergedAt": "2026-11-22T22:51:44Z",
+        "chars": 16242
+      },
+      "diffChars": 16242,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nPrepares the ripgrep 16.0.0 release. This PR bumps the version from 15.2.0 to 16.0.0, writes the release notes in `CHANGELOG.md`, and bumps the patch versions of all workspace crates along with their inter-crate dependency requirements.\n\n## Changes\n- **Release notes**\n  - Replaced the \"TBD\" section in `CHANGELOG.md` with 16.0.0 (2026-11-22) notes.\n  - The notes cover highlights (`--in`/`--in0`, `-G/--glob-not`, `RIPGREP_THREADS`, riscv64 binaries), enhancements, bug fixes, documentation and performance items.\n- **Versions**\n  - `ripgrep` 15.2.0 → 16.0.0\n  - `globset` 0.4.22, `grep` 0.4.2, `grep-cli` 0.1.13, `grep-matcher` 0.1.10, `grep-pcre2` 0.1.11, `grep-printer` 0.3.2, `grep-regex` 0.1.15, `grep-searcher` 0.1.18, `ignore` 0.4.35\n- **Dependency requirements**\n  - Updated path-dependency version requirements across the crate `Cargo.toml` files to match the new versions. For example, `globset` goes from `0.4.18` to `0.4.22` in `grep-cli` and `ignore`, and `grep-matcher` goes from `0.1.8` to `0.1.10`.\n- **Man page**\n  - Updated the date in `crates/core/flags/doc/template.rg.1` to 2026-11-22.\n- **Lockfile**\n  - `Cargo.lock` reflects the version bumps and also updates `walkdir` from 2.5.0 to 2.5.1.\n\n## How to test\n1. Run `cargo build --release` and `cargo test --all`.\n2. Run `rg --version` and confirm it reports 16.0.0.\n3. Generate the man page with `rg --generate man` and confirm the header date is 2026-11-22.\n4. Run `cargo package` or `cargo publish --dry-run` for each crate, in dependency order, to confirm the version requirements resolve.\n\n## Notes\n- This is a major version bump of the `ripgrep` binary crate. The library crates receive patch bumps only.\n- Crates must be published in dependency order: `globset`/`grep-matcher` → `grep-cli`/`grep-regex`/`grep-searcher`/`grep-pcre2`/`ignore` → `grep-printer` → `grep` → `ripgrep`.",
+          "usd": 0.051872,
+          "inputTokens": 8623,
+          "outputTokens": 869,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.45,
+            "reason": "The description accurately summarizes the version bumps, changelog, man page date and lockfile changes, but the publish-order note is not in the diff and is partly wrong (grep-printer depends on grep-searcher), so it needs a small edit.",
+            "usd": 0.020376,
+            "inputTokens": 9693,
+            "outputTokens": 99
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nThis change prepares the 16.0.0 release. It replaces the \"TBD\" changelog placeholder with release notes, bumps the ripgrep binary and workspace crates to their new versions, and updates the man page date.\n\n## Changes\n- **CHANGELOG.md**: Replaces the \"Unreleased\" placeholder with a 16.0.0 (2026-11-22) entry. It covers highlights (`--in`/`--in0`, `-G/--glob-not`, `RIPGREP_THREADS`, riscv64 release binaries) plus enhancements, bug fixes, docs, and performance items.\n- **Version bumps**:\n  - `ripgrep` 15.2.0 → 16.0.0 (`Cargo.toml`, `Cargo.lock`)\n  - `grep` 0.4.1 → 0.4.2\n  - `grep-cli` 0.1.12 → 0.1.13\n  - `globset` 0.4.21 → 0.4.22\n  - `grep-matcher` 0.1.9 → 0.1.10\n  - `grep-pcre2` 0.1.10 → 0.1.11\n  - `grep-printer` 0.3.1 → 0.3.2\n  - `grep-regex` 0.1.14 → 0.1.15\n  - `grep-searcher` 0.1.17 → 0.1.18\n  - `ignore` 0.4.34 → 0.4.35\n- **Dependency pins**: Internal path dependencies in each crate's `Cargo.toml` are updated to match the new versions.\n- **Lockfile**: `walkdir` 2.5.0 → 2.5.1, with a new checksum.\n- **Man page**: `crates/core/flags/doc/template.rg.1` date updated to 2026-11-22.\n\n## How to test\n1. Run `cargo build` and confirm the workspace compiles with the updated internal dependency versions.\n2. Run `cargo test --workspace`.\n3. Check the version: `rg --version` should report 16.0.0.\n4. Spot-check the highlighted features:\n   - `rg -G '*.toml' pattern` should behave like `-g '!*.toml'`.\n   - `rg --in file_list.txt pattern` and `--in0` with NUL-delimited input.\n   - `RIPGREP_THREADS=2 rg pattern`, and confirm `-j` overrides it.\n   - `rg --generate complete-nushell` produces output.\n5. Regenerate the man page and confirm the date and version render correctly.\n\n## Notes\n- This is a major version bump (15.x → 16.0.0). The diff does not itemize breaking changes, so review the changelog for any compatibility impact before release.\n- `Cargo.lock` changes are limited to the version bumps and the `walkdir` update.",
+          "usd": 0.0014528000000000002,
+          "inputTokens": 8623,
+          "outputTokens": 1181,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.45,
+            "reason": "Accurately summarizes the changelog, version bumps, walkdir lockfile update and man page date, but the testing steps for features are speculative since the diff contains no feature code, and the 'review for breaking changes' note is filler.",
+            "usd": 0.020456,
+            "inputTokens": 9748,
+            "outputTokens": 96
+          }
+        }
+      }
+    },
+    {
+      "id": "BurntSushi__ripgrep__3630",
+      "source": {
+        "id": "BurntSushi__ripgrep__3630",
+        "owner": "BurntSushi",
+        "repo": "ripgrep",
+        "number": 3630,
+        "title": "printer: Clear trailing backgrounds after colored matches",
+        "url": "https://github.com/BurntSushi/ripgrep/pull/3630",
+        "repoUrl": "https://github.com/BurntSushi/ripgrep",
+        "license": "Unlicense",
+        "mergedAt": "2026-11-24T14:57:02Z",
+        "chars": 2580
+      },
+      "diffChars": 2580,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nWhen a match is highlighted with a background color, the standard printer now writes an erase-in-line escape (`\\x1b[K`) after ending the colored match. If a match wraps and scrolls the terminal, newly exposed cells can inherit the match background. Resetting the color does not clear those cells, but the erase escape does. See https://bugzilla.gnome.org/show_bug.cgi?id=754596.\n\n## Changes\n- **`crates/printer/src/standard.rs`**: after resetting color at the end of a colored match, write `\\x1b[K` when both of these hold:\n  - the configured `match` color spec has a background color set.\n  - the writer is an ANSI writer, detected via `supports_hyperlinks()`, which is true for termcolor's ANSI writer and false for no-color and legacy Windows console writers.\n  \n  The escape goes directly to the underlying writer (`get_mut()`), so it is not counted as printed text.\n- **`tests/feature.rs`**: new `color_background_cleanup` test. It runs with 1 and 2 threads and asserts that `\\x1b[K` appears only for `--color ansi` with `match:bg:blue`. It must not appear for a foreground-only spec (`match:fg:white`) or with `--color never`.\n\n## How to test\n1. Run `cargo test color_background_cleanup`.\n2. Manually, in a narrow terminal, search for a match long enough to wrap near the bottom of the screen so the output scrolls:\n   ```\n   rg --colors 'match:bg:blue' <pattern> <file>\n   ```\n   Confirm the background color does not bleed into the newly scrolled lines.\n3. Confirm the output has no `\\x1b[K` without a background color or without color:\n   ```\n   rg --color ansi --colors 'match:fg:white' <pattern> <file> | cat -v\n   rg --color never <pattern> <file> | cat -v\n   ```\n\n## Notes\n- Output with `--color ansi` and a match background color now contains an extra `\\x1b[K` after each match. Tools that parse or compare raw colored output may see a difference.\n- Gating on `supports_hyperlinks()` relies on termcolor's current behavior to identify ANSI writers.",
+          "usd": 0.020604,
+          "inputTokens": 1476,
+          "outputTokens": 735,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Description accurately reflects the diff (escape after color reset, bg and ANSI gating via supports_hyperlinks, direct write, test matrix) and gives usable test steps; minor nit is that the manual step 2 is slightly speculative and step 3 uses `--color ansi` with a pipe, which is fine.",
+            "usd": 0.006084,
+            "inputTokens": 2412,
+            "outputTokens": 126
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nWhen a match has a background color, the printer now emits an erase-to-end-of-line escape (`\\x1b[K`) after resetting colors. This prevents terminals from showing the match background on cells exposed when a wrapped match scrolls the screen. A test covers when the escape is and isn't emitted.\n\n## Changes\n- `crates/printer/src/standard.rs`: in the match-color reset path, if the configured `matched` color has a background and the writer supports ANSI (`supports_hyperlinks()` is used as the ANSI check), write `\\x1b[K` directly to the underlying writer so it isn't counted as printed text.\n- `tests/feature.rs`: new `color_background_cleanup` test that runs with one and two threads and checks for `\\x1b[K` in output:\n  - `--color ansi` with `match:bg:blue`: expected present\n  - `--color ansi` with `match:fg:white`: expected absent\n  - `--color never` with `match:bg:blue`: expected absent\n\n## How to test\n1. Run `cargo test color_background_cleanup`.\n2. Optionally, reproduce manually in an ANSI-capable terminal:\n   `printf 'before me after\\n' | rg --color ansi --colors 'match:none' --colors 'match:bg:blue' me | cat -v`\n   The output should contain `^[[K` after the match's reset sequence.\n\n## Notes\n- The escape is written with a raw `write_all` on the underlying writer, bypassing termcolor. It relies on `supports_hyperlinks()` as a proxy for ANSI support, which is an indirect check; a reviewer may want to confirm this is the intended signal.\n- The code comment references a GNOME Bugzilla issue, and the test references ripgrep PR #3630. Those links are taken from the diff.",
+          "usd": 0.0004446,
+          "inputTokens": 1476,
+          "outputTokens": 594,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Description accurately reflects the diff (escape emission, supports_hyperlinks proxy, test matrix, links), but the manual repro pipes stdin to rg with a path-less search and `--colors` flag form that may not behave as claimed, and `cat -v` with stdin color forcing is untested.",
+            "usd": 0.005742,
+            "inputTokens": 2271,
+            "outputTokens": 120
+          }
+        }
+      }
+    },
+    {
+      "id": "clap-rs__clap__6575",
+      "source": {
+        "id": "clap-rs__clap__6575",
+        "owner": "clap-rs",
+        "repo": "clap",
+        "number": 6575,
+        "title": "perf(parser): Find overriders in one pass",
+        "url": "https://github.com/clap-rs/clap/pull/6575",
+        "repoUrl": "https://github.com/clap-rs/clap",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-11-24T21:38:40Z",
+        "chars": 868
+      },
+      "diffChars": 868,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nChanges how the parser finds arguments that override the current argument. It now loops over the command's defined arguments instead of the argument IDs already in the matcher.\n\n## Changes\n- `clap_builder/src/parser/parser.rs` (`Parser`, the \"Override anything that can override us\" block):\n  - **Before:** looped over `matcher.arg_ids()`. For each ID it called `self.cmd.find(arg_id)` and checked whether that argument's `overrides` contained the current arg.\n  - **After:** loops over `self.cmd.get_arguments()` and checks two things:\n    - `overrider.overrides.contains(arg.get_id())`\n    - `matcher.contains(overrider.get_id())`\n  - The per-ID `find` lookup is gone, and two levels of nesting are flattened.\n  - Matching overriders are still collected into `transitive` and handled the same way afterward.\n\n## How to test\n- Run the test suite: `cargo test --workspace`.\n- Pay special attention to tests covering `overrides_with` and `overrides_with_all`, including transitive and self-override cases.\n- Optionally, build a small command where arg `A` has `overrides_with(\"b\")`, pass both `--a` and `--b` in each order, and confirm the override result is the same as before.\n\n## Notes\n- The set of overriders found should be the same as before: arguments that are in the matcher and list the current arg in `overrides`.\n- The order in which they are pushed to `transitive` may now differ. It now follows argument definition order rather than matcher order.\n- If any argument IDs in the matcher are not returned by `cmd.get_arguments()`, the old `find`-based loop could still see them and the new loop will not. Reviewers may want to confirm this doesn't change behavior.",
+          "usd": 0.01454,
+          "inputTokens": 730,
+          "outputTokens": 581,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "The description accurately matches the diff, correctly flags the ordering and find-vs-get_arguments caveats, and gives usable test steps without inventing results, though the testing example is slightly muddled.",
+            "usd": 0.003884,
+            "inputTokens": 1512,
+            "outputTokens": 86
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nChanges how `Parser` looks up arguments that override the current argument, so it iterates over the command's declared arguments instead of the matcher's recorded argument IDs. An argument is still only treated as an overrider when it has been matched.\n\n## Changes\n- `clap_builder/src/parser/parser.rs`: in the override-handling block, the loop now iterates `self.cmd.get_arguments()` and checks `overrider.overrides.contains(arg.get_id())` together with `matcher.contains(overrider.get_id())`.\n- The previous code looped over `matcher.arg_ids()` and called `self.cmd.find()` for each ID. The new code no longer performs that per-ID lookup.\n\n## How to test\n- Run the existing test suite for clap_builder, focusing on override behaviour (`overrides_with` and related tests).\n- Build a small CLI where argument `B` declares `overrides_with(\"A\")`, then pass both `--a` and `--b` and confirm that `A` is overridden as before.\n- Pass only `--b` and confirm that no override processing errors or changes occur.\n\n## Notes\n- The reason for the change is not stated in the diff. The behaviour should be equivalent, but the iteration order now follows the command's argument declaration order rather than the matcher's order, which could affect the order of entries in `transitive`.",
+          "usd": 0.000292,
+          "inputTokens": 730,
+          "outputTokens": 438,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Accurately describes the loop change and honestly flags the unstated motivation and iteration-order difference, but the testing steps are somewhat generic and the Notes section would need trimming.",
+            "usd": 0.003548,
+            "inputTokens": 1369,
+            "outputTokens": 81
+          }
+        }
+      }
+    },
+    {
+      "id": "clap-rs__clap__6581",
+      "source": {
+        "id": "clap-rs__clap__6581",
+        "owner": "clap-rs",
+        "repo": "clap",
+        "number": 6581,
+        "title": "fix(derive): Avoid an unused_result",
+        "url": "https://github.com/clap-rs/clap/pull/6581",
+        "repoUrl": "https://github.com/clap-rs/clap",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-11-20T01:40:02Z",
+        "chars": 797
+      },
+      "diffChars": 797,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nUpdates the generated code for `#[flatten]` on an `Option<Args>` field so the result of the `group_id()` assertion is explicitly discarded with `let _ =`.\n\n## Changes\n- **`clap_derive/src/derives/args.rs`** (`gen_augment`): in the `flatten_group_assert` emitted for `Ty::Option` fields, the generated statement is now `let _ = <#inner_type as clap::Args>::group_id().expect(...)` instead of a bare expression statement. The assertion behavior is the same. It still panics with \"cannot `#[flatten]` an `Option<Args>` with `#[group(skip)]`\" when the inner type has no group id.\n\n## How to test\n1. Define a struct that derives `Args` with a field such as `#[command(flatten)] opts: Option<MyArgs>`, where `MyArgs` derives `Args`.\n2. Build with warnings enabled, for example `cargo build` or `cargo clippy`. Confirm the build succeeds and that the derive output does not produce new warnings.\n3. Optionally expand the macro with `cargo expand` and confirm the generated code contains `let _ = <MyArgs as clap::Args>::group_id().expect(...)`.\n4. Add `#[group(skip)]` to `MyArgs` and confirm the same panic message still appears when the command is built.\n5. Run the existing derive test suite: `cargo test -p clap_derive` and the workspace tests.",
+          "usd": 0.012596,
+          "inputTokens": 709,
+          "outputTokens": 488,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "The description accurately matches the one-line diff and the testing steps are usable, but it omits the likely motivation (an unused-result or must_use lint) and the 'no new warnings' step is vague.",
+            "usd": 0.003646,
+            "inputTokens": 1398,
+            "outputTokens": 85
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nChanges the generated code for `#[flatten]` on `Option<Args>` fields in `clap_derive` so that the `group_id()` check result is bound with `let _ =` instead of being left as a bare expression statement.\n\n## Changes\n- `clap_derive/src/derives/args.rs` (`gen_augment`): the generated assertion for flattened `Option<Args>` fields now uses `let _ = <inner as clap::Args>::group_id().expect(...);`. The `expect` panic behavior and message are unchanged.\n\n## How to test\n- Run `cargo test -p clap_derive` and the `clap` derive tests.\n- Build a small crate with `#[derive(Args)]` and a `#[flatten]` field of type `Option<T>`, where `T` uses `#[group(skip)]`, and confirm it still panics with the message \"cannot `#[flatten]` an `Option<Args>` with `#[group(skip)]`\".\n- Confirm a flattened `Option<T>` with a normal group still compiles without warnings.\n\n## Notes\n- The diff does not state the reason for the change. A likely motivation is silencing an unused-result warning from the generated code, but this is not shown in the diff.",
+          "usd": 0.0002699,
+          "inputTokens": 709,
+          "outputTokens": 398,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "The description accurately describes the one-line change and honestly flags the unknown motivation, but it includes a speculative note and slightly loose testing steps (e.g. `cargo test -p clap_derive` and the 'without warnings' check), so a trivial trim is needed.",
+            "usd": 0.003706,
+            "inputTokens": 1308,
+            "outputTokens": 109
+          }
+        }
+      }
+    },
+    {
+      "id": "clap-rs__clap__6582",
+      "source": {
+        "id": "clap-rs__clap__6582",
+        "owner": "clap-rs",
+        "repo": "clap",
+        "number": 6582,
+        "title": "docs(clap_mangen): use `generate_to` in example in README",
+        "url": "https://github.com/clap-rs/clap/pull/6582",
+        "repoUrl": "https://github.com/clap-rs/clap",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-11-24T21:49:52Z",
+        "chars": 543
+      },
+      "diffChars": 543,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nUpdates the `clap_mangen` README example to use `clap_mangen::generate_to` instead of manually rendering the man page into a buffer and writing it to a file.\n\n## Changes\n- **`clap_mangen/README.md`**: Replaced the `Man::new(cmd)` / `render` into a `Vec<u8>` / `std::fs::write(out_dir.join(\"mybin.1\"), ...)` sequence in the build script example with a single call to `clap_mangen::generate_to(cmd, out_dir)?`.\n\n## How to test\n1. Read the updated example in `clap_mangen/README.md` and confirm it matches the current signature of `clap_mangen::generate_to`.\n2. Optionally, copy the example into a `build.rs` in a scratch crate depending on `clap` and `clap_mangen`, run `cargo build`, and check that a man page is generated in `OUT_DIR`.\n\n## Notes\nThe old example wrote the file explicitly as `mybin.1`. With `generate_to`, the output file name is decided by the function, likely from the command's name and section. Reviewers should confirm the generated file name is what the README example implies.",
+          "usd": 0.010284,
+          "inputTokens": 666,
+          "outputTokens": 381,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The summary and change list match the diff accurately, and the testing steps are usable, but the hedged 'likely' note about file naming is speculation that a developer would trim.",
+            "usd": 0.003246,
+            "inputTokens": 1248,
+            "outputTokens": 75
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nUpdates the `clap_mangen` README example to use `clap_mangen::generate_to` instead of manually constructing a `Man`, rendering it to a buffer, and writing the file.\n\n## Changes\n- `clap_mangen/README.md`: replaced the manual `Man::new` / `render` / `fs::write` sequence in the build-script example with a single `clap_mangen::generate_to(cmd, out_dir)?` call.\n\n## How to test\n- Render the README and confirm the example reads correctly.\n- Compile the example in a build script against the `clap_mangen` version that exports `generate_to` and confirm `mybin.1` is written to `out_dir`.\n\n## Notes\n- The example now depends on `clap_mangen::generate_to`, so it will not compile against releases that lack that function.",
+          "usd": 0.00019860000000000003,
+          "inputTokens": 666,
+          "outputTokens": 264,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately matches the one-hunk README change; the testing steps are reasonable, though the claim that mybin.1 is written is not verifiable from the diff and the Notes caveat is speculative but harmless.",
+            "usd": 0.003172,
+            "inputTokens": 1131,
+            "outputTokens": 91
+          }
+        }
+      }
+    },
+    {
+      "id": "clap-rs__clap__6583",
+      "source": {
+        "id": "clap-rs__clap__6583",
+        "owner": "clap-rs",
+        "repo": "clap",
+        "number": 6583,
+        "title": "fix(derive): avoid unused result for optional flatten",
+        "url": "https://github.com/clap-rs/clap/pull/6583",
+        "repoUrl": "https://github.com/clap-rs/clap",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-11-26T20:53:17Z",
+        "chars": 1637
+      },
+      "diffChars": 1637,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes an `unused_results` lint warning in code generated by `#[derive(Args)]` when a field is `#[command(flatten)]` on an `Option<T: Args>`. The generated group-id assertion now explicitly discards its result, so crates using `#![deny(unused_results)]` compile cleanly.\n\n## Changes\n- **`clap_derive/src/derives/args.rs`** (`gen_augment`): The generated `flatten_group_assert` for `Option` flattened args now binds the result of `<T as clap::Args>::group_id().expect(...)` to `let _ = ...` instead of leaving it as a bare expression statement.\n- **`tests/derive/deny_warnings.rs`**:\n  - Added `#![deny(unused_results)]` to the test module.\n  - Added a `warning_unused_results_for_option_flatten` test. It derives a `Parser` with a flattened `Option<Inner>`, parses `--name value` and asserts that the inner value is populated.\n\n## How to test\n1. Run the derive warning tests: `cargo test --test derive deny_warnings`\n2. Confirm `warning_unused_results_for_option_flatten` compiles and passes.\n3. Optional: revert the change in `args.rs` and re-run. The test module should fail to compile because of the `unused_results` lint.",
+          "usd": 0.0134,
+          "inputTokens": 1145,
+          "outputTokens": 441,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Description accurately reflects the one-line fix and the added test and lint attribute, with usable test commands; minor unverified assumptions (test target name, revert failing to compile) are plausible and keep it near paste-ready.",
+            "usd": 0.004504,
+            "inputTokens": 1787,
+            "outputTokens": 93
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nFixes a `#![deny(unused_results)]` warning triggered by `#[derive(Args)]` when a struct is flattened as `Option<Args>`. The generated group-id assertion now binds its result with `let _ =`, so the derive no longer emits an unused `Result`/`Option` value. A regression test covers this case.\n\n## Changes\n- `clap_derive/src/derives/args.rs` (`gen_augment`): the generated `group_id().expect(...)` assertion for `#[flatten]` on `Option<Args>` is now `let _ = ...expect(...);`.\n- `tests/derive/deny_warnings.rs`: added `#![deny(unused_results)]` at the crate level and a new test, `warning_unused_results_for_option_flatten`, that flattens `Option<Inner>` and parses `--name value`.\n\n## How to test\n- Run `cargo test --test derive` (or the test target containing `deny_warnings.rs`) and confirm `warning_unused_results_for_option_flatten` compiles and passes.\n- Optionally, revert the `let _ =` change in `args.rs` and confirm the test file fails to compile under `deny(unused_results)`.",
+          "usd": 0.0003125,
+          "inputTokens": 1145,
+          "outputTokens": 396,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Description accurately matches the diff (let _ = binding, new deny(unused_results) and test), with usable test steps; only minor imprecision in calling the expect result an unused 'Result/Option' value (it is a GroupId) and the test target name is hedged.",
+            "usd": 0.004544,
+            "inputTokens": 1742,
+            "outputTokens": 106
+          }
+        }
+      }
+    },
+    {
+      "id": "encode__httpx__3836",
+      "source": {
+        "id": "encode__httpx__3836",
+        "owner": "encode",
+        "repo": "httpx",
+        "number": 3836,
+        "title": "Add Python 3.14 to the test matrix",
+        "url": "https://github.com/encode/httpx/pull/3836",
+        "repoUrl": "https://github.com/encode/httpx",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-11-16T19:43:15Z",
+        "chars": 674
+      },
+      "diffChars": 674,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds Python 3.14 to the CI test matrix and bumps the pinned `uvicorn` version.\n\n## Changes\n- **CI** (`.github/workflows/test-suite.yml`): added `\"3.14\"` to the `python-version` matrix, so the test suite now runs on Python 3.10 through 3.14.\n- **Dependencies** (`requirements.txt`): bumped `uvicorn` from `0.35.0` to `0.38.0`.\n\n## How to test\n1. Confirm the GitHub Actions run for this PR includes a Python 3.14 job and that all matrix jobs pass.\n2. Locally, run `pip install -r requirements.txt` and check that `uvicorn` 0.38.0 is installed.\n3. Run the test suite locally to make sure nothing regresses with the new `uvicorn` version.",
+          "usd": 0.00858,
+          "inputTokens": 740,
+          "outputTokens": 281,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.72,
+            "reason": "Description accurately reflects both diff changes with no invented claims and gives usable, reasonable testing steps; at most it could mention why uvicorn was bumped (likely for 3.14 support) but doesn't fabricate one.",
+            "usd": 0.003404,
+            "inputTokens": 1222,
+            "outputTokens": 96
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds Python 3.14 to the CI test matrix and bumps the pinned `uvicorn` test dependency from 0.35.0 to 0.38.0.\n\n## Changes\n- `.github/workflows/test-suite.yml`: added `\"3.14\"` to the `python-version` matrix in the test job.\n- `requirements.txt`: bumped `uvicorn` from `==0.35.0` to `==0.38.0`.\n\n## How to test\n- Push the branch and confirm the test suite workflow runs a job for Python 3.14 alongside 3.10 through 3.13.\n- Confirm all matrix jobs pass with the new `uvicorn==0.38.0` pin installed.\n- Locally, install the updated requirements (`pip install -r requirements.txt`) and run the test suite to confirm nothing depends on 0.35.0 behavior.\n\n## Notes\n- Python 3.14 is newly added to CI, so any failures on that version will surface here for the first time.",
+          "usd": 0.0002365,
+          "inputTokens": 740,
+          "outputTokens": 325,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.62,
+            "reason": "Description accurately reflects both diff changes (3.14 added to CI matrix, uvicorn bumped 0.35.0 to 0.38.0) with no invented claims and usable verification steps; only generic filler in testing and notes keeps it just short of perfect.",
+            "usd": 0.003622,
+            "inputTokens": 1266,
+            "outputTokens": 109
+          }
+        }
+      }
+    },
+    {
+      "id": "encode__httpx__3871",
+      "source": {
+        "id": "encode__httpx__3871",
+        "owner": "encode",
+        "repo": "httpx",
+        "number": 3871,
+        "title": "Release 0.29",
+        "url": "https://github.com/encode/httpx/pull/3871",
+        "repoUrl": "https://github.com/encode/httpx",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-11-26T15:11:53Z",
+        "chars": 689
+      },
+      "diffChars": 689,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nSets the release version to 0.29.0 instead of 1.0.0, and records a release date in the changelog.\n\n## Changes\n- `httpx/__version__.py`: `__version__` changed from `\"1.0.0\"` to `\"0.29.0\"`.\n- `CHANGELOG.md`: heading `## 1.0.0 (Unreleased)` renamed to `## 0.29.0 (26 November, 2026)`. The listed entry (minimum supported Python version is now 3.10) is unchanged.\n\n## How to test\n1. Run `python -c \"import httpx; print(httpx.__version__)\"` and confirm it prints `0.29.0`.\n2. Build the package (for example `python -m build`) and confirm the artifacts are versioned `0.29.0`, if the build reads the version from `__version__.py`.\n3. Check that the `CHANGELOG.md` heading and date are correct.\n\n## Notes\n- The version number goes down, from `1.0.0` to `0.29.0`. Any code, docs or tooling on this branch that refers to `1.0.0` may need updating.\n- The changelog entry is no longer marked \"Unreleased\" and now carries a fixed date. Confirm the date before merging.",
+          "usd": 0.010984,
+          "inputTokens": 736,
+          "outputTokens": 402,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurate to the diff: both file changes are described correctly, and the testing steps and caveats are usable and don't invent motivation, though the Notes are a bit speculative and the testing could be trimmed.",
+            "usd": 0.003558,
+            "inputTokens": 1339,
+            "outputTokens": 88
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nThis PR changes the package version from `1.0.0` to `0.29.0` and replaces the unreleased `1.0.0` changelog heading with a dated `0.29.0` release heading.\n\n## Changes\n- `httpx/__version__.py`: `__version__` changed from `\"1.0.0\"` to `\"0.29.0\"`.\n- `CHANGELOG.md`: the `## 1.0.0 (Unreleased)` heading is now `## 0.29.0 (26 November, 2026)`. The entries under it are unchanged in this diff.\n\n## How to test\n- Run `python -c \"import httpx; print(httpx.__version__)\"` and confirm it prints `0.29.0`.\n- Check that `CHANGELOG.md` shows the `0.29.0` heading with the expected date and that the entries below it are correct.\n- Build the package and confirm the metadata reports version `0.29.0`.\n\n## Notes\n- The version moves backward, from `1.0.0` to `0.29.0`. Confirm this is intended. Anything that depends on version ordering, such as pins like `httpx>=1.0`, or release tooling, will treat the new version as older than the previous one.\n- The changelog date is 26 November, 2026. Check that this matches the planned release date.",
+          "usd": 0.0003801,
+          "inputTokens": 736,
+          "outputTokens": 613,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurate to the diff, covering both file changes, with usable test steps and sensible flags about the backward version move and the date, without inventing motivation; the notes are slightly speculative and the 'confirm intended' phrasing reads like reviewer text rather than PR text.",
+            "usd": 0.003798,
+            "inputTokens": 1354,
+            "outputTokens": 109
+          }
+        }
+      }
+    },
+    {
+      "id": "encode__httpx__3872",
+      "source": {
+        "id": "encode__httpx__3872",
+        "owner": "encode",
+        "repo": "httpx",
+        "number": 3872,
+        "title": "Fix Python version in publish.yml",
+        "url": "https://github.com/encode/httpx/pull/3872",
+        "repoUrl": "https://github.com/encode/httpx",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-11-26T15:49:12Z",
+        "chars": 473
+      },
+      "diffChars": 473,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nUpdates the Python version used by the publish workflow from 3.9 to 3.13.\n\n## Changes\n- `.github/workflows/publish.yml`: changes `python-version` for `actions/setup-python@v6` from `3.9` to `\"3.13\"`. The value is now quoted so YAML reads it as a string, not a number.\n\n## How to test\n- Run the publish workflow, or check its next run, and confirm the setup-python step installs Python 3.13.\n- Confirm the \"Install dependencies\" (`scripts/install`) and \"Build package & docs\" steps finish without errors on 3.13.\n\n## Notes\n- The package and docs will now be built with Python 3.13 instead of 3.9. Any build dependencies or tooling run in this job need to support 3.13.\n- Quoting the version matters. YAML parses unquoted numbers as floats, so an unquoted `3.10` would turn into `3.1`. A string keeps the version exactly as written.",
+          "usd": 0.008636,
+          "inputTokens": 579,
+          "outputTokens": 316,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "The description accurately reflects the one-line diff (3.9 to quoted \"3.13\") with sensible, non-invented testing steps and a correct YAML quoting note, though it is somewhat wordy for such a tiny change.",
+            "usd": 0.003162,
+            "inputTokens": 1096,
+            "outputTokens": 97
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nBumps the Python version used by the publish workflow from 3.9 to 3.13 when building the package and docs.\n\n## Changes\n- `.github/workflows/publish.yml`: changed `actions/setup-python` `python-version` from `3.9` to `\"3.13\"` (quoted as a string).\n\n## How to test\n- Trigger the publish workflow (or open a PR that runs it, if it is configured to run on pull requests).\n- Confirm the \"Set up Python\" step reports Python 3.13.x.\n- Confirm \"Install dependencies\" (`scripts/install`) and \"Build package & docs\" complete successfully under 3.13.\n\n## Notes\n- The publish job now runs on Python 3.13. Any package built here should be checked for compatibility with 3.13 if it declares a lower supported version.",
+          "usd": 0.0001909,
+          "inputTokens": 579,
+          "outputTokens": 266,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurate to the one-line diff and the testing steps are usable, but the Notes section is vague filler and the 'Set up Python' step name is an assumption not shown in the diff.",
+            "usd": 0.002902,
+            "inputTokens": 1046,
+            "outputTokens": 81
+          }
+        }
+      }
+    },
+    {
+      "id": "encode__httpx__482",
+      "source": {
+        "id": "encode__httpx__482",
+        "owner": "encode",
+        "repo": "httpx",
+        "number": 482,
+        "title": "Multipart files tweaks",
+        "url": "https://github.com/encode/httpx/pull/482",
+        "repoUrl": "https://github.com/encode/httpx",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2019-10-20T12:25:01Z",
+        "chars": 8233
+      },
+      "diffChars": 8233,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nMultipart file uploads now accept `None` as the file name and a plain string as the file content. This PR also adds an \"Multipart file encoding\" section to the advanced docs and reformats the \"Timeout fine-tuning\" section.\n\n## Changes\n**`httpx/multipart.py`**\n- `guess_content_type()`: falls back to `application/octet-stream` when `filename` is `None` or empty, instead of passing it to `mimetypes.guess_type`.\n- `render_headers()`: leaves out the `filename` parameter from `Content-Disposition` when no file name is set.\n- `render_data()`: accepts a `str` as the file value and encodes it as UTF-8 instead of calling `.read()`.\n\n**Tests (`tests/test_multipart.py`)**\n- `test_multipart_encode_files_allows_filenames_as_none`: checks that the header has no `filename` and the content type is `application/octet-stream`.\n- `test_multipart_encode_files_allows_str_content`: checks that string content is encoded correctly with an explicit content type.\n\n**Docs (`docs/advanced.md`)**\n- New \"Multipart file encoding\" section. It explains the 2–3 element file tuple: optional file name, file-like object or string, and optional MIME type, plus how the MIME type is guessed and what it defaults to.\n- Timeout section: line wrapping, trailing whitespace removed, blank lines added after headings. No content changes.\n\n## How to test\n1. Run `pytest tests/test_multipart.py`.\n2. Optionally check manually:\n   ```python\n   httpx.post(\"https://httpbin.org/post\", files={\"upload-file\": (None, \"text content\", \"text/plain\")})\n   ```\n   The request should succeed, and the multipart part's `Content-Disposition` header should have no `filename`.\n3. Render the docs and look over the new section.\n\n## Notes\n- The new docs have a typo, `applicaction/octet-stream`, which should be `application/octet-stream`. The second example's sample output shows `\"text-content\"`, but the input is `'text content'`. Both are worth fixing before merge.\n- The docs say a part with no file name appears under `form` rather than `files` in the httpbin response. That example output is illustrative and is not covered by the tests.",
+          "usd": 0.029704,
+          "inputTokens": 3696,
+          "outputTokens": 746,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately covers the code, test and docs changes, and honestly flags the docs typos, though the Notes section about fixing typos before merge is odd to paste and the manual-check claim goes slightly beyond the diff.",
+            "usd": 0.010216,
+            "inputTokens": 4643,
+            "outputTokens": 93
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nMakes multipart file uploads accept a `None` filename and a plain string as the file content, and documents the multipart file tuple format in the advanced docs. Also reflows and whitespace-cleans the timeout section of the same page.\n\n## Changes\n- `httpx/multipart.py` (`FileField`):\n  - `guess_content_type()` returns `application/octet-stream` when there is no filename, instead of passing `None` to `mimetypes.guess_type`.\n  - `render_headers()` omits the `filename` parameter from `Content-Disposition` when the filename is falsy.\n  - `render_data()` uses a `str` file value directly and encodes it as UTF-8, rather than calling `.read()` on it.\n- `tests/test_multipart.py`: adds tests for a `None` filename (no `filename=` parameter, `application/octet-stream` content type) and for string content with a filename and explicit content type.\n- `docs/advanced.md`:\n  - New \"Multipart file encoding\" section describing the `(filename, file, content_type)` tuple, including the optional `None` filename and string content.\n  - Rewraps the timeout section and strips trailing whitespace. No wording changes there beyond line breaks.\n\n## How to test\n- Run `pytest tests/test_multipart.py` and confirm the two new tests pass.\n- Manually check an upload with `files={\"f\": (None, \"text content\", \"text/plain\")}` against a local echo server. The part should have no `filename` in `Content-Disposition`.\n- Manually check `files={\"f\": (\"a.txt\", io.BytesIO(b\"x\"))}`. The part should have `filename=\"a.txt\"` and `Content-Type: text/plain`.\n- Check that the docs examples render correctly on the advanced page.\n\n## Notes\n- The docs example has a typo: `applicaction/octet-stream` should be `application/octet-stream`. The docs also show `\"text-content\"` in the output while the input is `'text content'`. Both should be fixed before merging.\n- The docs example for `None` filenames uses `httpbin.org`, which is an external service.",
+          "usd": 0.0007126,
+          "inputTokens": 3696,
+          "outputTokens": 686,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Accurate and thorough description of code, tests, and docs changes, and it honestly flags the doc typos; the notes about fixing before merging make it slightly awkward to paste as-is.",
+            "usd": 0.009996,
+            "inputTokens": 4583,
+            "outputTokens": 83
+          }
+        }
+      }
+    },
+    {
+      "id": "gin-gonic__gin__1",
+      "source": {
+        "id": "gin-gonic__gin__1",
+        "owner": "gin-gonic",
+        "repo": "gin",
+        "number": 1,
+        "title": "update Readme.md. Add code to String method",
+        "url": "https://github.com/gin-gonic/gin/pull/1",
+        "repoUrl": "https://github.com/gin-gonic/gin",
+        "license": "MIT",
+        "mergedAt": "2014-06-30T21:43:21Z",
+        "chars": 454
+      },
+      "diffChars": 454,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes the quick-start example in `README.md`. It now calls `c.String` with a status code, which matches the method's signature.\n\n## Changes\n- **README.md**\n  - Quick-start example: changed `c.String(\"pong\")` to `c.String(200, \"pong\")`, because `c.String` takes the HTTP status code as its first argument.\n  - Added the missing newline at the end of the file.\n\n## How to test\n1. Copy the quick-start example from `README.md` into a `main.go` that imports `github.com/gin-gonic/gin`.\n2. Run `go run main.go` and check that it compiles.\n3. Run `curl http://localhost:8080/ping` and check that the response is `pong` with status 200.",
+          "usd": 0.007108,
+          "inputTokens": 597,
+          "outputTokens": 236,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.8,
+            "reason": "Description accurately reflects both README changes (c.String fix and trailing newline), with no invented claims, and the testing steps are concrete and usable for a docs fix.",
+            "usd": 0.002828,
+            "inputTokens": 1034,
+            "outputTokens": 76
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nFixes the quick-start example in the README so `c.String` is called with the required HTTP status code. The file also gains a trailing newline at end of file.\n\n## Changes\n- `README.md`: the `ping` handler example now calls `c.String(200, \"pong\")` instead of `c.String(\"pong\")`.\n- `README.md`: added a trailing newline at the end of the file.\n\n## How to test\n- Render `README.md` on GitHub and confirm the first code sample shows `c.String(200, \"pong\")`.\n- Copy the first example into a `main.go`, run `go run main.go`, and run `curl localhost:8080/ping`. The response should be `pong` with status 200.",
+          "usd": 0.0001707,
+          "inputTokens": 597,
+          "outputTokens": 222,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Description accurately covers both diff changes (the c.String fix and trailing newline) and gives usable, reasonable verification steps, with only minor inferred detail like the curl route path.",
+            "usd": 0.00285,
+            "inputTokens": 1020,
+            "outputTokens": 81
+          }
+        }
+      }
+    },
+    {
+      "id": "gin-gonic__gin__4852",
+      "source": {
+        "id": "gin-gonic__gin__4852",
+        "owner": "gin-gonic",
+        "repo": "gin",
+        "number": 4852,
+        "title": "fix(tree): grow skippedNodes when pooled capacity is stale",
+        "url": "https://github.com/gin-gonic/gin/pull/4852",
+        "repoUrl": "https://github.com/gin-gonic/gin",
+        "license": "MIT",
+        "mergedAt": "2026-10-10T04:18:55Z",
+        "chars": 2958
+      },
+      "diffChars": 2958,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes a \"slice bounds out of range\" panic in `getValue` that can happen when routes are registered after the router has already served requests. The skipped-nodes stack now grows with `append` instead of a raw reslice. A pooled `Context` created before `addRoute` raised `maxSections` can therefore still record extra backtrack frames.\n\n## Changes\n- **`tree.go`**\n  - In `(*node).getValue`, when the walk meets a wildcard child, it now pushes the backtrack frame with `append(*skippedNodes, skippedNode{...})`. Before, it resliced to `[:index+1]`, which panicked once the length passed the capacity set when the pooled context was allocated.\n  - Updated the comment on the stack reset to explain why `append` is required.\n- **`routes_test.go`**\n  - Added `TestLateRouteRegistrationSkippedNodes`. The test:\n    1. Enables `HandleMethodNotAllowed`.\n    2. Serves a warmup request so a context gets pooled.\n    3. Registers deeper routes with overlapping static and param segments.\n    4. Sends `POST /x/y/z/w/extra` and expects a 404 instead of a panic.\n\n## How to test\n1. Run `go test -run 'TestLateRouteRegistrationSkippedNodes|TestIssue4818' ./...`. Both tests should pass.\n2. Run the full suite with `go test ./...` to check that routing and backtracking still work.\n3. Optional: revert the `tree.go` change and run the new test again. It should panic with \"slice bounds out of range\".\n\n## Notes\n- With `append`, a context's `skippedNodes` stack can now grow past the capacity it was allocated with. This may cause an allocation on that path, but it no longer panics.",
+          "usd": 0.018808,
+          "inputTokens": 1752,
+          "outputTokens": 590,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately matches the diff (append replacing raw reslice, new test, updated comment) and gives usable test steps, but it asserts the test panics without the fix and that TestIssue4818 exists in the run command without verification beyond the context.",
+            "usd": 0.006086,
+            "inputTokens": 2543,
+            "outputTokens": 100
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nFixes a possible \"slice bounds out of range\" panic in `node.getValue` when routes are registered after the router has already served requests and the pooled context's skipped-nodes stack has grown. The backtrack stack now grows with `append` instead of a raw reslice, so it no longer depends on the capacity captured at allocation time.\n\n## Changes\n- `tree.go` (`node.getValue`): when recording a skipped node under a wildcard child, replaced the `(*skippedNodes)[:index+1]` reslice and indexed assignment with `append(*skippedNodes, skippedNode{...})`.\n- `tree.go` (`node.getValue`): updated the comment above the stack reset to describe the new behavior and the reason a reslice can panic.\n- `routes_test.go`: added `TestLateRouteRegistrationSkippedNodes`. It serves a request, registers several more routes with wildcards, then sends a POST to a deeper path with `HandleMethodNotAllowed` enabled and expects a 404.\n\n## How to test\n1. Run `go test ./...` from the repository root.\n2. Run only the new test: `go test -run TestLateRouteRegistrationSkippedNodes -v`.\n3. Confirm `TestIssue4818_skippedNodesOverflow_Panic` still passes, since it covers the related reset logic.\n\n## Notes\n- The stack reset at the top of `getValue` is unchanged. Only the growth strategy inside the walk changed.",
+          "usd": 0.0004202,
+          "inputTokens": 1752,
+          "outputTokens": 490,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "The description matches the diff accurately (append replaces reslice, comment updated, new test added, reset unchanged) with usable test steps; the only slightly unsupported part is the 'pooled context has grown' framing, which is a minor mismatch with the late-registration scenario.",
+            "usd": 0.005986,
+            "inputTokens": 2443,
+            "outputTokens": 110
+          }
+        }
+      }
+    },
+    {
+      "id": "gin-gonic__gin__4878",
+      "source": {
+        "id": "gin-gonic__gin__4878",
+        "owner": "gin-gonic",
+        "repo": "gin",
+        "number": 4878,
+        "title": "feat(routergroup): include HTTP QUERY method in Any",
+        "url": "https://github.com/gin-gonic/gin/pull/4878",
+        "repoUrl": "https://github.com/gin-gonic/gin",
+        "license": "MIT",
+        "mergedAt": "2026-10-10T04:16:17Z",
+        "chars": 4532
+      },
+      "diffChars": 4532,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\n`router.Any` now also registers the `QUERY` method. It no longer covers only the nine standard methods. Existing catch-all routes will start matching `QUERY` requests.\n\n## Changes\n- **`routergroup.go`**\n  - Added `MethodQuery` to `anyMethods`.\n  - Updated the `Any` doc comment to list `QUERY`.\n  - Removed the comment explaining why `QUERY` was excluded.\n- **`docs/doc.md`**\n  - Removed the note saying `router.Any` does not register `QUERY`.\n- **Tests**\n  - Renamed `TestRouteQueryNotRegisteredByAny` to `TestRouteQueryRegisteredByAny`. It now expects `200` where it used to expect `404`.\n  - Added `MethodQuery` cases to `TestRouterGroupRouteOK`, `TestRouteNotOK` and `TestRouteNotOK2`.\n  - Added `TestRouterGroupAny`. It checks every method in `anyMethods` on both the root router and a `/v1` group.\n\n## How to test\n1. Run `go test ./...`.\n2. Optionally, check manually:\n   - Register `router.Any(\"/x\", ...)`.\n   - Send a `QUERY /x` request.\n   - Confirm the handler runs and returns `200`, not `404`.\n\n## Notes\n- **Behavior change:** Routes registered with `Any` will now answer `QUERY` requests. Before this change those requests returned `404` or reached other handling.\n- **Who is affected:** Anyone who relied on `Any` excluding `QUERY` should review their catch-all routes. This includes apps that register a separate `QUERY` handler on the same path, or that depend on `404`/`405` responses for `QUERY`.\n- **Conflict risk:** If a path already has a `QUERY` route and `Any` is also called on that path, registration may now conflict.",
+          "usd": 0.02362,
+          "inputTokens": 2715,
+          "outputTokens": 638,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately covers all diff changes and gives a usable test plan; minor speculation in the Notes (404 or 'other handling', possible registration conflict) slightly overreaches but is plausible and cautionary.",
+            "usd": 0.008018,
+            "inputTokens": 3554,
+            "outputTokens": 91
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\n`Any` now registers the `QUERY` method, so catch-all routes match `QUERY` requests as well. This reverses the earlier decision to exclude `QUERY` from `Any`, and the docs and tests are updated to match.\n\n## Changes\n- `routergroup.go`: added `MethodQuery` to the `anyMethods` slice, so `RouterGroup.Any` (and `Engine.Any`, which uses it) registers `QUERY`.\n- `routergroup.go`: updated the `Any` doc comment to list `QUERY` and removed the explanation of why it was excluded.\n- `docs/doc.md`: removed the note stating that `router.Any` does not register `QUERY`, and changed the \"Two things to keep in mind\" lead-in to \"Keep in mind\".\n- `routes_test.go`: renamed `TestRouteQueryNotRegisteredByAny` to `TestRouteQueryRegisteredByAny` and changed it to expect `200 OK` instead of `404`.\n- `routes_test.go`: added `QUERY` cases to `TestRouterGroupRouteOK`, `TestRouteNotOK`, and `TestRouteNotOK2`.\n- `routergroup_test.go`: added `TestRouterGroupAny`, which checks that every method in `anyMethods` reaches both a root `Any` route and a grouped `Any` route.\n\n## How to test\n1. Run `go test ./...` from the repository root.\n2. Optionally, run `go test -run 'TestRouteQueryRegisteredByAny|TestRouterGroupAny|TestRouterGroupRouteOK' -v` to check the affected tests directly.\n3. Manually: register `router.Any(\"/x\", handler)`, then send a `QUERY` request to `/x` and confirm the handler runs.\n\n## Notes\n- This is a behavior change for existing code. Any route registered with `Any` now also matches `QUERY` requests. Applications that relied on `QUERY` returning 404 under a catch-all route will see different responses.",
+          "usd": 0.0006095,
+          "inputTokens": 2715,
+          "outputTokens": 676,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Description accurately matches every diff change (anyMethods, doc comment, docs removal, test rename/additions) with usable test steps and an honest behavior-change note; the only unsupported bit is the \"Engine.Any uses it\" claim, which is plausible but not visible in the diff.",
+            "usd": 0.008344,
+            "inputTokens": 3592,
+            "outputTokens": 116
+          }
+        }
+      }
+    },
+    {
+      "id": "gin-gonic__gin__4879",
+      "source": {
+        "id": "gin-gonic__gin__4879",
+        "owner": "gin-gonic",
+        "repo": "gin",
+        "number": 4879,
+        "title": "docs: include HTTP QUERY method in RouterGroup.Any",
+        "url": "https://github.com/gin-gonic/gin/pull/4879",
+        "repoUrl": "https://github.com/gin-gonic/gin",
+        "license": "MIT",
+        "mergedAt": "2026-10-10T04:20:35Z",
+        "chars": 590
+      },
+      "diffChars": 590,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds a note to the `QUERY` method documentation saying that `router.Any` also registers `QUERY`. Handlers registered with `Any` should therefore follow QUERY's safe and idempotent semantics.\n\n## Changes\n- **docs/doc.md**: Added a bullet to the \"Keep in mind\" list in the `QUERY` section. It states that `router.Any` registers `QUERY` alongside the standard HTTP methods, and that handlers registered this way should respect QUERY's safe and idempotent semantics.\n\n## How to test\n1. Open `docs/doc.md` and find the \"Keep in mind\" list in the `QUERY` section.\n2. Confirm the new bullet renders correctly and reads clearly next to the existing `gin.IRoutes` / `gin.IQueryRoutes` note.\n3. Optionally, confirm the statement is accurate: register a handler with `router.Any` and send a `QUERY` request with `httptest.NewRequest(gin.MethodQuery, ...)`. The handler should be invoked.",
+          "usd": 0.009608,
+          "inputTokens": 657,
+          "outputTokens": 349,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.62,
+            "reason": "The description accurately restates the one-bullet docs change with no invented claims, and the optional verification step is usable, so only a small amount of redundancy keeps it from a perfect score.",
+            "usd": 0.003214,
+            "inputTokens": 1207,
+            "outputTokens": 80
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nUpdates the QUERY method documentation in `docs/doc.md` to note that `router.Any` also registers `QUERY`, and that handlers registered through `Any` should follow QUERY's safe and idempotent semantics for that method.\n\n## Changes\n- `docs/doc.md`: added a bullet under the \"Keep in mind\" list in the QUERY section stating that `router.Any` registers `QUERY` along with the standard HTTP methods.\n- The same bullet advises that handlers registered with `Any` respect QUERY's safe and idempotent semantics when handling that method.\n\n## How to test\n- Render `docs/doc.md` (or view it on GitHub) and check the QUERY section's \"Keep in mind\" list. The new bullet should appear before the existing `gin.IQueryRoutes` note.\n- Optionally, confirm the statement matches behavior: register a handler with `router.Any(...)`, send a `QUERY` request, and verify it reaches the handler.\n\n## Notes\n- The bullet describes `router.Any` behavior. If `Any` does not in fact include `QUERY` in the current code, the documentation is wrong, so verify this against the router implementation before merging.",
+          "usd": 0.0002612,
+          "inputTokens": 657,
+          "outputTokens": 391,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.45,
+            "reason": "Accurately describes the one-line docs addition and its placement, with a usable verification step, but the Notes section hedges about whether Any includes QUERY and the duplicated Changes bullets add filler, so it needs light trimming.",
+            "usd": 0.003458,
+            "inputTokens": 1249,
+            "outputTokens": 96
+          }
+        }
+      }
+    },
+    {
+      "id": "honojs__hono__4947",
+      "source": {
+        "id": "honojs__hono__4947",
+        "owner": "honojs",
+        "repo": "hono",
+        "number": 4947,
+        "title": "fix(jsx): widen jsx and jsxFn children to Child[]",
+        "url": "https://github.com/honojs/hono/pull/4947",
+        "repoUrl": "https://github.com/honojs/hono",
+        "license": "MIT",
+        "mergedAt": "2026-05-19T10:37:38Z",
+        "chars": 1795
+      },
+      "diffChars": 1795,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nWidens the type of the `children` parameters on `jsx` and `jsxFn` in `src/jsx/base.ts` from `(string | number | HtmlEscapedString)[]` to `Child[]`. Values typed as `Child`, such as nested JSX elements, can now be passed as children without a type error.\n\n## Changes\n- **`src/jsx/base.ts`**\n  - `jsx`: rest parameter `...children` is now typed `Child[]`.\n  - `jsxFn`: `children` parameter is now typed `Child[]`.\n  - Both signatures are collapsed onto a single line. Runtime logic is unchanged.\n- **`src/jsx/base.test.tsx`**\n  - Imports the `Child` type.\n  - Adds a test that passes a `Child`-typed `<span>` to `jsx('div', null, child)` and checks the output is `<div><span>inner</span></div>`.\n\n## How to test\n1. Run the JSX base tests, for example `npx vitest run src/jsx/base.test.tsx`, and confirm the new \"should accept a Child-typed value as a child\" case passes.\n2. Run the type check, for example `npx tsc --noEmit`, and confirm that passing a `Child` value to `jsx`/`jsxFn` compiles without errors.",
+          "usd": 0.013508,
+          "inputTokens": 1222,
+          "outputTokens": 431,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Accurately describes the type widening to Child[] in jsx and jsxFn and the new test, with usable test commands; only minor uncertainty is that Child is already defined/imported in base.ts and the vitest/tsc commands are assumed.",
+            "usd": 0.004718,
+            "inputTokens": 1854,
+            "outputTokens": 101
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nThe `jsx` and `jsxFn` factory signatures in the JSX base module now accept `Child` as their children type instead of the narrower `string | number | HtmlEscapedString` union. A test was added to confirm a `Child`-typed value can be passed as a child element.\n\n## Changes\n- `src/jsx/base.ts`: `jsx` and `jsxFn` now type their rest/array `children` parameters as `Child[]`. Both signatures were also collapsed onto a single line.\n- `src/jsx/base.test.tsx`: imports the `Child` type and adds a test, \"should accept a Child-typed value as a child\", which renders `<div>` containing a `<span>` element and checks the resulting string.\n\n## How to test\n- Run the JSX unit tests, for example `npx vitest run src/jsx/base.test.tsx` or the repository's equivalent test command.\n- Confirm the new test passes, and that the type check (`tsc` or the project's lint/typecheck script) succeeds for `src/jsx/base.ts` and the test file.\n\n## Notes\n- `Child` must be exported from `./base` for the test import to resolve. The diff does not show its definition, so confirm it exists and covers the previously accepted types (`string`, `number`, `HtmlEscapedString`) as well as JSX nodes.",
+          "usd": 0.0003402,
+          "inputTokens": 1222,
+          "outputTokens": 436,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Accurate and covers both files, with usable testing steps, but the Notes section hedges about whether Child exists, which a developer would trim or resolve before pasting.",
+            "usd": 0.004468,
+            "inputTokens": 1859,
+            "outputTokens": 75
+          }
+        }
+      }
+    },
+    {
+      "id": "honojs__hono__5063",
+      "source": {
+        "id": "honojs__hono__5063",
+        "owner": "honojs",
+        "repo": "hono",
+        "number": 5063,
+        "title": "feat(jsx): add React-compatible overloads to useRef",
+        "url": "https://github.com/honojs/hono/pull/5063",
+        "repoUrl": "https://github.com/honojs/hono",
+        "license": "MIT",
+        "mergedAt": "2026-08-03T21:08:03Z",
+        "chars": 5762
+      },
+      "diffChars": 5762,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nChanges `RefObject<T>` so `current` is typed as `T` rather than `T | null`, and adds `useRef` overloads that infer nullability from the initial value. A ref created with a non-null initial value can now use `.current` without null checks. Refs created with `null` or `undefined` keep those types.\n\n## Changes\n**Hooks (`src/jsx/hooks/index.ts`)**\n- `RefObject<T>` is now `{ current: T }`. Before, it was `{ current: T | null }`.\n- `useRef` is now an overloaded function:\n  - `useRef(value: T)` returns `RefObject<T>`\n  - `useRef<T>(null)` returns `RefObject<T | null>`\n  - `useRef<T>(undefined)` returns `RefObject<T | undefined>`\n- `createRef`, `forwardRef` and `useImperativeHandle` now use `RefObject<T | null>` explicitly.\n\n**DOM intrinsic elements (`src/jsx/dom/intrinsic-element/components.ts`)**\n- The ref types for `composeRef`, `form` and `formActionableElement` are updated to `RefObject<... | null>`.\n\n**Tests (`src/jsx/dom/index.test.tsx`)**\n- Adds type-focused `useRef` tests for non-null, `null` and `undefined` initial values.\n- Updates existing test component prop types to `RefObject<HTMLElement | null>` / `RefObject<HTMLInputElement | null>`.\n\n## How to test\n1. Run the type checker (for example `tsc --noEmit`) and confirm it passes.\n2. Run the JSX DOM tests (`src/jsx/dom/index.test.tsx`), focusing on the `useRef` cases and the `cleanup` tests for the effect hooks.\n3. Optionally, in a scratch file, confirm that `useRef(new Map()).current.set(...)` type-checks without a null check.\n\n## Notes\n- **Type-level breaking change:** user code that annotates refs as `RefObject<T>` and assigns `null` to them, or passes refs from `useRef<T>(null)` / `createRef<T>()`, must change to `RefObject<T | null>`. Runtime behavior is unchanged.",
+          "usd": 0.026808,
+          "inputTokens": 2947,
+          "outputTokens": 751,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Description accurately reflects the diff's type changes, files, and tests with usable testing steps, with only minor imprecision such as the useRef overload signatures being slightly simplified.",
+            "usd": 0.008598,
+            "inputTokens": 3899,
+            "outputTokens": 80
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nReworks the `useRef` typings in the hooks module so the returned `RefObject` type depends on the initial value: a non-null value yields a non-nullable `current`, while `null` or `undefined` keep a nullable `current`. Related ref types across the JSX DOM components are updated to accept `RefObject<T | null>`.\n\n## Changes\n- `src/jsx/hooks/index.ts`\n  - `RefObject<T>` is now `{ current: T }`, with nullability moved into the type argument instead of being added by the type itself.\n  - `useRef` is now a function with three overloads: `T` returns `RefObject<T>`, `T | null` returns `RefObject<T | null>`, and `T | undefined` returns `RefObject<T | undefined>`. The implementation casts its return value to match.\n  - `createRef` returns `RefObject<T | null>`.\n  - `forwardRef`, `useImperativeHandle` and the `forwardRef` ref parameter use `RefObject<T | null>`.\n- `src/jsx/dom/intrinsic-element/components.ts`\n  - `composeRef`, the `form` component's `ref` prop, and `formActionableElement`'s `ref` prop now accept `RefObject<... | null>`.\n- `src/jsx/dom/index.test.tsx`\n  - Added type-level tests for `useRef` covering non-null, `null` and `undefined` initial values.\n  - Updated test helper prop types from `RefObject<HTMLElement>` to `RefObject<HTMLElement | null>` in the `useEffect`, `useLayoutEffect` and `useInsertionEffect` cleanup tests and the `simple` ref test.\n\n## How to test\n- Run the TypeScript type check for the project.\n- Run the DOM JSX test suite, `src/jsx/dom/index.test.tsx`, and confirm the `useRef` tests pass.\n- Optionally, in a scratch file, confirm `useRef(new Map())` yields a non-nullable `.current` and `useRef<HTMLDivElement>(null)` yields a nullable one.\n\n## Notes\n- This is a public type change. Code that assigns `RefObject<T>` to a variable typed `RefObject<T>` may now fail to compile where `current` was previously nullable. Consumers typed against `RefObject<T>` for a nullable ref should switch to `RefObject<T | null>`.",
+          "usd": 0.0006952000000000001,
+          "inputTokens": 2947,
+          "outputTokens": 801,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description matches the diff in files, overloads and tests, with a clear testing section, but the Notes paragraph about assigning `RefObject<T>` to `RefObject<T>` is confusing and the `forwardRef` bullet is redundant.",
+            "usd": 0.008918,
+            "inputTokens": 3949,
+            "outputTokens": 102
+          }
+        }
+      }
+    },
+    {
+      "id": "honojs__hono__5670",
+      "source": {
+        "id": "honojs__hono__5670",
+        "owner": "honojs",
+        "repo": "hono",
+        "number": 5670,
+        "title": "ci: run perf checks only on PRs with the `perf` label",
+        "url": "https://github.com/honojs/hono/pull/5670",
+        "repoUrl": "https://github.com/honojs/hono",
+        "license": "MIT",
+        "mergedAt": "2026-11-23T09:23:55Z",
+        "chars": 7648
+      },
+      "diffChars": 7648,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nMoves the PR performance checks (type/bundle size and HTTP benchmark) out of the main CI workflow and into a new `perf.yml` workflow. They now run only on pull requests that carry the `perf` label.\n\n## Changes\n- **`.github/workflows/ci.yml`**: removed the `perf-measures-check-on-pr` and `http-benchmark-on-pr` jobs. `perf-measures-check-on-main` is unchanged.\n- **`.github/workflows/perf.yml`** (new):\n  - Triggers on `pull_request` `labeled` and `synchronize` events.\n  - Ignores changes to `adapters/**`, `docs/**`, `.vscode/**`, `README.md`, `.gitignore` and `LICENSE`.\n  - Both jobs run only when the PR has the `perf` label. On `labeled` events they run only if the label just added is `perf`, so adding other labels does not trigger a run.\n  - Adds a per-PR `concurrency` group with `cancel-in-progress: true`.\n  - Sets workflow-level `contents: read` permissions. The jobs keep `pull-requests: write`.\n  - Job steps are the same as before, including PR comment posting and the fallback that prints results for fork PRs.\n\n## How to test\n1. Open a PR that touches a non-ignored path and has no `perf` label. Confirm the perf jobs are skipped.\n2. Add the `perf` label. Confirm both jobs run and the benchmark comment is posted.\n3. Push a new commit. Confirm the jobs run again and cancel any in-progress run for that PR.\n4. Add an unrelated label. Confirm the perf jobs are skipped.\n\n## Notes\n- PR perf checks no longer run by default. Reviewers must add the `perf` label to get type, bundle size and HTTP benchmark results.\n- The workflow does not listen for `opened` events, so a label applied when the PR is created will not trigger a run until the next push or until the label is re-added.",
+          "usd": 0.02724,
+          "inputTokens": 3490,
+          "outputTokens": 664,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.72,
+            "reason": "Description accurately matches the diff (job move, label gating, triggers, paths-ignore, concurrency, permissions) with usable test steps and a correct note about no `opened` trigger; only minor nitpicks like the 'ignored paths' detail in test step 1.",
+            "usd": 0.0098,
+            "inputTokens": 4355,
+            "outputTokens": 109
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nMoves the PR-triggered performance jobs (bundle size/type check and HTTP benchmark) out of `ci.yml` into a new `perf.yml` workflow. The jobs now run only on pull requests labeled `perf`, rather than on every pull request.\n\n## Changes\n- **`.github/workflows/ci.yml`**: Removed the `perf-measures-check-on-pr` and `http-benchmark-on-pr` jobs. The `perf-measures-check-on-main` job remains here.\n- **`.github/workflows/perf.yml`** (new):\n  - Triggers on `pull_request` events `labeled` and `synchronize`, for all branches, skipping changes limited to `adapters/**`, `docs/**`, `.vscode/**`, `README.md`, `.gitignore`, and `LICENSE`.\n  - Sets a concurrency group per PR number, cancelling in-progress runs when a new one starts.\n  - Both moved jobs run only when the PR has the `perf` label. When triggered by a label event, they run only if the added label is `perf`.\n  - Job contents are unchanged from the originals.\n\n## How to test\n- On a test PR without the `perf` label, push a commit and confirm neither perf job runs.\n- Add the `perf` label and confirm both \"Type & Bundle size Check on PR\" and \"HTTP Speed Check on PR\" run under the `perf` workflow.\n- Add a different label and confirm no perf jobs start.\n- Push another commit while the `perf` label is set and confirm the earlier run is cancelled and a new one starts.\n- Confirm the \"Type & Bundle size Check on Main\" job still runs on pushes to main.\n\n## Notes\n- PRs without the `perf` label no longer get benchmark or bundle size comments. Reviewers must add the label to get them.\n- The `paths-ignore` filter means changes only to the listed paths will not trigger the perf workflow.",
+          "usd": 0.0006685,
+          "inputTokens": 3490,
+          "outputTokens": 639,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately reflects the diff (jobs moved to perf.yml, label gating, paths-ignore, concurrency), and its testing steps are usable; the only small risk is the unverified claim that the main job runs on pushes to main.",
+            "usd": 0.00965,
+            "inputTokens": 4330,
+            "outputTokens": 99
+          }
+        }
+      }
+    },
+    {
+      "id": "honojs__hono__5671",
+      "source": {
+        "id": "honojs__hono__5671",
+        "owner": "honojs",
+        "repo": "hono",
+        "number": 5671,
+        "title": "ci: pass a token to editorconfig-checker",
+        "url": "https://github.com/honojs/hono/pull/5671",
+        "repoUrl": "https://github.com/honojs/hono",
+        "license": "MIT",
+        "mergedAt": "2026-11-23T09:28:02Z",
+        "chars": 531
+      },
+      "diffChars": 531,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nPasses `GITHUB_TOKEN` to the `editorconfig-checker` step in the CI workflow.\n\n## Changes\n- `.github/workflows/ci.yml`: added an `env` block to the `pnpm run editorconfig-checker -format github-actions` step that sets `GITHUB_TOKEN` to `${{ github.token }}`.\n\n## How to test\n1. Push this branch or open the PR so the CI workflow runs.\n2. Confirm the `editorconfig-checker` step finishes as expected.\n3. Optionally, add an editorconfig violation in a scratch commit and check that the step still reports it in `github-actions` format.\n\n## Notes\n- No new secret is needed. `github.token` is the token GitHub Actions provides automatically for each run, and its permissions follow the workflow's existing settings.",
+          "usd": 0.008024,
+          "inputTokens": 626,
+          "outputTokens": 276,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Accurately describes the two-line env addition with no invented motivation or results, and the test steps are usable, though the description is a bit more verbose than the change needs.",
+            "usd": 0.002936,
+            "inputTokens": 1103,
+            "outputTokens": 73
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nPasses the workflow's `GITHUB_TOKEN` to the `editorconfig-checker` step in CI. The diff does not state why the token is needed.\n\n## Changes\n- `.github/workflows/ci.yml`: added an `env` block to the `pnpm run editorconfig-checker -format github-actions` step, setting `GITHUB_TOKEN` to `${{ github.token }}`.\n\n## How to test\n- Open the PR and confirm the `editorconfig-checker` step runs in the CI workflow without errors.\n- Optionally, trigger the workflow on a branch with a deliberate EditorConfig violation and confirm it is reported as a GitHub Actions annotation.",
+          "usd": 0.0001786,
+          "inputTokens": 626,
+          "outputTokens": 232,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 3,
+            "copyProbability": 0.2,
+            "reason": "Accurately describes the one-line env addition and avoids inventing motivation, but the self-referential 'The diff does not state why' line would need removal before pasting.",
+            "usd": 0.002858,
+            "inputTokens": 1059,
+            "outputTokens": 74
+          }
+        }
+      }
+    },
+    {
+      "id": "pallets__flask__6095",
+      "source": {
+        "id": "pallets__flask__6095",
+        "owner": "pallets",
+        "repo": "flask",
+        "number": 6095,
+        "title": "Replace the use of private `monkeypatch` fixture API",
+        "url": "https://github.com/pallets/flask/pull/6095",
+        "repoUrl": "https://github.com/pallets/flask",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-07-30T17:05:05Z",
+        "chars": 3313
+      },
+      "diffChars": 3313,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nReplaces the test suite's use of pytest's private monkeypatch internals (`_pytest.monkeypatch`, `MonkeyPatch._setitem`, `notset`) with the public `monkeypatch.delenv` API for clearing environment variables.\n\n## Changes\n**`tests/conftest.py`**\n- Removed the session-scoped `_standard_os_environ` fixture, which built a `MonkeyPatch` manually, and removed the `_reset_os_environ` fixture that extended `monkeypatch._setitem`.\n- Added a single function-scoped autouse `_standard_os_environ(monkeypatch)` fixture. Before each test it calls `monkeypatch.delenv(key, False)` for `FLASK_ENV_FILE`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_RUN_FROM_CLI` and `WERKZEUG_RUN_MAIN`.\n- Dropped the `from _pytest import monkeypatch` import.\n\n**`tests/test_cli.py`**\n- `test_load_dotenv` and `test_dotenv_path` now use `monkeypatch.delenv(item, False)` instead of appending to `monkeypatch._setitem`.\n- `test_dotenv_optional` and `test_disable_dotenv_from_env` now explicitly clear `FOO` before running.\n- Removed the `from _pytest.monkeypatch import notset` import.\n\n## How to test\n1. Run `pytest tests/test_cli.py` and `pytest tests/`.\n2. Optionally set one of the cleared variables in your shell, for example `FLASK_APP=foo pytest tests/test_cli.py`, and confirm the tests are not affected.\n3. Run the dotenv tests with `python-dotenv` installed and then without it.\n\n## Notes\n- The environment is now cleared before each test instead of once per session. Any variable a test sets through `monkeypatch` is undone by pytest's normal teardown.\n- These changes affect only the tests. Library code is unchanged.",
+          "usd": 0.021744,
+          "inputTokens": 2006,
+          "outputTokens": 686,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "The description accurately matches the diff (private monkeypatch internals replaced with public delenv, fixture merged, explicit FOO clearing added), covers all files, and gives usable test steps with no invented claims.",
+            "usd": 0.006686,
+            "inputTokens": 2893,
+            "outputTokens": 90
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nReplaces the private pytest `monkeypatch._setitem` and `notset` usage in the test suite with the public `monkeypatch.delenv` API. The session-scoped environment fixture becomes a per-test autouse fixture that clears the Flask-related environment variables before each test.\n\n## Changes\n- `tests/conftest.py`:\n  - Removed the session-scoped `_standard_os_environ` fixture and the `_pytest.monkeypatch` import.\n  - `_standard_os_environ` is now a function-scoped autouse fixture that calls `monkeypatch.delenv(key, False)` for `FLASK_ENV_FILE`, `FLASK_APP`, `FLASK_DEBUG`, `FLASK_RUN_FROM_CLI`, and `WERKZEUG_RUN_MAIN`.\n  - Removed the `_reset_os_environ` fixture.\n- `tests/test_cli.py`:\n  - Removed the `notset` import from `_pytest.monkeypatch`.\n  - `test_load_dotenv` and `test_dotenv_path` now call `monkeypatch.delenv(item, False)` instead of appending to `monkeypatch._setitem`.\n  - `test_dotenv_optional` and `test_disable_dotenv_from_env` now call `monkeypatch.delenv(\"FOO\", False)` at the start.\n\n## How to test\n- Run `pytest tests/test_cli.py` and confirm the dotenv tests pass.\n- Run the full suite with `pytest` to confirm the environment reset still isolates tests.\n- Optionally run a test that sets `FLASK_APP` or `FLASK_DEBUG` and confirm it does not leak into later tests.\n\n## Notes\n- The fixture now runs for every test rather than once per session. This adds a small amount of per-test setup.\n- The `FOO` deletion added to `test_dotenv_optional` and `test_disable_dotenv_from_env` is not explained by the diff. It is worth confirming that these tests need `FOO` cleared.",
+          "usd": 0.0005431,
+          "inputTokens": 2006,
+          "outputTokens": 685,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Accurately covers all diff changes and gives usable test steps, but the final note admits uncertainty about the FOO deletion and the performance remark is speculative, so it needs a small cleanup.",
+            "usd": 0.006634,
+            "inputTokens": 2892,
+            "outputTokens": 85
+          }
+        }
+      }
+    },
+    {
+      "id": "pallets__flask__6096",
+      "source": {
+        "id": "pallets__flask__6096",
+        "owner": "pallets",
+        "repo": "flask",
+        "number": 6096,
+        "title": "Fix `.partition(\":\")` usage on potential IPv6 addresses",
+        "url": "https://github.com/pallets/flask/pull/6096",
+        "repoUrl": "https://github.com/pallets/flask",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-08-11T19:48:41Z",
+        "chars": 3010
+      },
+      "diffChars": 3010,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes IPv6 address handling in `Flask.run()` and `FlaskClient.session_transaction()`. Both used to split the host on the first `:`, which breaks bracketed IPv6 hosts such as `[::1]:8080`. Both now parse the host with `urllib.parse.urlsplit`.\n\n## Changes\n**`src/flask/app.py` (`Flask.run`)**\n- `SERVER_NAME` is parsed with `urlsplit(f\"//{server_name}\")`. The host comes from `.hostname` and the port from `.port`, which returns an int or `None`.\n- The port fallback now checks `sn_port is not None` and uses the parsed int directly.\n- Removed the `t.cast(str, host)` around `host` in the `run_simple` call.\n\n**`src/flask/testing.py` (`FlaskClient.session_transaction`)**\n- The cookie domain now comes from `urlsplit(ctx.request.host_url).hostname`, with a fallback to `\"localhost\"`, instead of `request.host.partition(\":\")[0]`.\n\n**Tests**\n- `test_run_from_config`: new case that checks `SERVER_NAME=\"[::1]:8080\"` resolves to host `::1` and port `8080`.\n- New `test_session_transaction_ipv6`: sets a session value through `session_transaction` with base URL `http://[::1]:8000/` and checks a later request reads it back.\n\n## How to test\n1. Run `pytest tests/test_basic.py::test_run_from_config tests/test_testing.py::test_session_transaction_ipv6`.\n2. Optional: set `SERVER_NAME = \"[::1]:8080\"`, call `app.run()`, and confirm the dev server binds to `::1` on port 8080.\n\n## Notes\n- `urlsplit(...).port` raises `ValueError` for an invalid or out-of-range port in `SERVER_NAME`. Before, the error came from `int(sn_port)`.\n- `SERVER_NAME` values ending in a bare colon (for example `localhost:`) still fall back to port 5000.",
+          "usd": 0.024492,
+          "inputTokens": 1643,
+          "outputTokens": 896,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately covers all diff changes (app.py, testing.py, both tests) with a usable test command, though the testing.py `urlsplit` import isn't shown in the diff and the 'localhost:' note is plausible but unverified.",
+            "usd": 0.00606,
+            "inputTokens": 2540,
+            "outputTokens": 98
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds IPv6 literal support when parsing server names and hosts. `app.run()` now uses `urllib.parse.urlsplit` to read the host and port from `SERVER_NAME`, and the test client's session transaction derives the cookie domain from the request's host URL.\n\n## Changes\n- `src/flask/app.py` (`Flask.run`):\n  - `SERVER_NAME` is parsed with `urlsplit(f\"//{server_name}\")`, replacing the `str.partition(\":\")` split, so bracketed IPv6 hosts such as `[::1]:8080` parse correctly.\n  - The port is taken from `server_url.port` (an int or `None`). The `elif sn_port is not None:` branch assigns it directly instead of calling `int()` on a string.\n  - Removed the `t.cast(str, host)` wrapper around the `run_simple` call.\n- `src/flask/testing.py` (`FlaskClient.session_transaction`): the cookie domain is now `urlsplit(ctx.request.host_url).hostname or \"localhost\"` instead of `ctx.request.host.partition(\":\")[0]`.\n- `tests/test_basic.py`: added a `run_from_config` case for `SERVER_NAME=\"[::1]:8080\"` expecting host `::1` and port `8080`.\n- `tests/test_testing.py`: added `test_session_transaction_ipv6`, which sets and reads a session value using an `http://[::1]:8000/` base URL.\n\n## How to test\n1. Run `pytest tests/test_basic.py -k run_from_config` and confirm the new `[::1]:8080` case passes.\n2. Run `pytest tests/test_testing.py -k session_transaction` and confirm `test_session_transaction_ipv6` passes.\n3. Optionally, set `app.config[\"SERVER_NAME\"] = \"[::1]:8080\"` and call `app.run()` with `run_simple` mocked, then check that it receives host `::1` and port `8080`.\n\n## Notes\n- Port handling changed: `sn_port` is now an int from `urlsplit`, not a string. An invalid port in `SERVER_NAME` will now raise a `ValueError` from `.port` access instead of from `int()`.",
+          "usd": 0.0005353,
+          "inputTokens": 1643,
+          "outputTokens": 742,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately describes all diff changes (app.py parsing, port handling, t.cast removal, testing.py cookie domain, both tests) with usable test steps; minor gap is that testing.py's urlsplit import isn't shown in the diff, but this doesn't make the description wrong.",
+            "usd": 0.006322,
+            "inputTokens": 2586,
+            "outputTokens": 115
+          }
+        }
+      }
+    },
+    {
+      "id": "pallets__flask__6133",
+      "source": {
+        "id": "pallets__flask__6133",
+        "owner": "pallets",
+        "repo": "flask",
+        "number": 6133,
+        "title": "add `app.query` route decorator",
+        "url": "https://github.com/pallets/flask/pull/6133",
+        "repoUrl": "https://github.com/pallets/flask",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-08-11T20:19:14Z",
+        "chars": 2144
+      },
+      "diffChars": 2144,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds an `app.query` route decorator for the HTTP QUERY method. It follows the existing `get`, `post`, `put`, `delete` and `patch` shortcuts.\n\n## Changes\n- **`src/flask/sansio/scaffold.py`**: New `Scaffold.query(rule, **options)` setup method. It is a shortcut for `route(..., methods=[\"QUERY\"])` and is implemented with `_method_route(\"QUERY\", ...)`. It is marked `versionadded:: 3.2`. Because it lives on `Scaffold`, both `Flask` and `Blueprint` get it.\n- **`tests/test_basic.py`**: Adds `\"query\"` to the `test_method_route` parametrization. The test client has no `query` method, so the test falls back to `partial(client.open, method=method.capitalize())` when the client lacks a matching method.\n- **`CHANGES.rst`**: Adds a changelog entry under Unreleased.\n\n## How to test\n1. Run `pytest tests/test_basic.py::test_method_route` and confirm all parametrizations pass, including `query`.\n2. Optionally, check it by hand:\n   ```python\n   from flask import Flask\n   app = Flask(__name__)\n\n   @app.query(\"/\")\n   def q():\n       return \"ok\"\n\n   client = app.test_client()\n   print(client.open(\"/\", method=\"QUERY\").data)  # b\"ok\"\n   print(client.get(\"/\").status_code)            # 405\n   ```\n\n## Notes\nThe changelog entry has no `:pr:` reference. Add one if that is the project convention.",
+          "usd": 0.01782,
+          "inputTokens": 1375,
+          "outputTokens": 616,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Accurately describes all three file changes (scaffold method, test fallback via partial, changelog), including the Blueprint inheritance and the missing :pr: reference, with usable test steps; only minor extras like the manual snippet are unverified but plausible.",
+            "usd": 0.005238,
+            "inputTokens": 2099,
+            "outputTokens": 104
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds a `query` route decorator to Flask's scaffold, a shortcut for `route` with `methods=[\"QUERY\"]`, matching the existing `get`, `post`, `put`, `delete` and `patch` shortcuts. The test for method route shortcuts is extended to cover it.\n\n## Changes\n- `src/flask/sansio/scaffold.py`: added `Scaffold.query()`, decorated with `@setupmethod`, which delegates to `_method_route(\"QUERY\", rule, options)`. Docstring notes `versionadded:: 3.2`.\n- `CHANGES.rst`: added an entry under Unreleased for the new `app.query` decorator.\n- `tests/test_basic.py`: `test_method_route` now includes `\"query\"` in its parametrized methods. Since the test client has no `query` attribute, the test falls back to `client.open(method=\"Query\")` via `functools.partial` when `getattr` finds no client method.\n\n## How to test\n1. Run `pytest tests/test_basic.py -k method_route`. The `query` case should pass alongside `get`, `post`, `put`, `delete` and `patch`.\n2. Optionally, in a Python shell, create an app, register a handler with `@app.query(\"/\")`, and confirm `app.url_map` lists `QUERY` as an allowed method for that rule.\n\n## Notes\n- The changelog entry has no `:pr:` reference, and the docstring targets version 3.2, so both may need updating before merge.\n- The fallback in the test uses `method.capitalize()`, which yields `\"Query\"`. Werkzeug normalizes methods to uppercase, so this should be fine, but it is worth confirming.",
+          "usd": 0.0004155,
+          "inputTokens": 1375,
+          "outputTokens": 556,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Description accurately covers all three changed files and gives a usable test command, but the hedged Notes (unverified werkzeug uppercase claim, 'may need updating') mean a developer would trim them before pasting.",
+            "usd": 0.005164,
+            "inputTokens": 2132,
+            "outputTokens": 90
+          }
+        }
+      }
+    },
+    {
+      "id": "pallets__flask__6176",
+      "source": {
+        "id": "pallets__flask__6176",
+        "owner": "pallets",
+        "repo": "flask",
+        "number": 6176,
+        "title": "add `versionchanged` for ctx signature change",
+        "url": "https://github.com/pallets/flask/pull/6176",
+        "repoUrl": "https://github.com/pallets/flask",
+        "license": "BSD-3-Clause",
+        "mergedAt": "2026-10-30T15:05:21Z",
+        "chars": 8796
+      },
+      "diffChars": 8796,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds `update_template_context` to the set of `Flask` methods checked in `__init_subclass__` for the old signature. Also updates docstrings on the request-handling methods to document the new `ctx: AppContext` first parameter and the deprecation of the old signature.\n\n## Changes\n- **`Flask.__init_subclass__`** (`src/flask/app.py`): added `cls.update_template_context` to the tuple of methods inspected when `Flask` is subclassed.\n- **Docstrings**: added a `.. versionchanged:: 3.2` note to these methods. The note says they take `ctx: AppContext` first and that the old signature is deprecated and will not be supported in Flask 4.0.\n  - `update_template_context`, `handle_http_exception`, `handle_user_exception`, `handle_exception`, `log_exception`\n  - `dispatch_request`, `full_dispatch_request`, `finalize_request`, `make_default_options_response`\n  - `preprocess_request`, `process_response`, `do_teardown_request`, `do_teardown_appcontext`\n- **Docstring cleanup**:\n  - `update_template_context`: moved the 0.6 override note into a `versionchanged` block and documented `ctx`.\n  - `process_response`: rewrote the param/return docs and added `ctx`.\n  - `do_teardown_request`, `do_teardown_appcontext`: documented `ctx`.\n  - `finalize_request`: changed `:internal:` to `:meta private:`.\n\n## How to test\n1. Subclass `Flask` and override `update_template_context` with the old signature, `(self, context)`. Confirm it is handled the same way as the other methods in the `__init_subclass__` tuple, such as `process_response`.\n2. Override it with the new signature, `(self, ctx, context)`, and confirm templates still render with `request`, `session`, `g` and `config` plus context processor values.\n3. Build the docs and check that the updated docstrings render correctly, and that `finalize_request` is treated as private.\n4. Run the existing test suite.\n\n## Notes\nSubclasses that override `update_template_context` with the old signature are now covered by the `__init_subclass__` signature check.",
+          "usd": 0.02866,
+          "inputTokens": 3515,
+          "outputTokens": 730,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately covers the one-line __init_subclass__ change and the docstring updates, and the test steps are usable, but the 'handled the same way' and 'now covered' claims rest on __init_subclass__ code that the diff doesn't show.",
+            "usd": 0.009912,
+            "inputTokens": 4446,
+            "outputTokens": 102
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nThis change updates docstrings across `Flask` request-handling and teardown methods to document that they take `ctx: AppContext` as the first parameter, and that the old signature is deprecated. It also adds `update_template_context` to the list of methods checked in `__init_subclass__`.\n\n## Changes\n- **`src/flask/app.py` `__init_subclass__`**: `cls.update_template_context` is added to the tuple of methods that are compared against the base `Flask` implementation.\n- **`update_template_context`**: The docstring now documents the `ctx` and `context` parameters, adds a 3.2 `versionchanged` note about the `ctx` parameter, and replaces the old 0.6 note with a `versionchanged` entry saying context keys passed to `render_template` are not overwritten.\n- **Request dispatch and error handling methods** (`handle_http_exception`, `handle_user_exception`, `handle_exception`, `log_exception`, `dispatch_request`, `full_dispatch_request`, `finalize_request`, `make_default_options_response`, `preprocess_request`): Docstrings gain a 3.2 `versionchanged` note about the `ctx: AppContext` parameter and the deprecated old signature.\n- **`process_response`, `do_teardown_request`, `do_teardown_appcontext`**: Docstrings add `:param ctx:` entries and the same 3.2 note. `process_response` also has its parameter docs and 0.5 note reworded.\n- **`finalize_request`**: `:internal:` is replaced with `:meta private:`.\n\n## How to test\n- Build the docs (for example, `make docs` or `sphinx-build docs docs/_build`) and confirm the affected API pages render the new `versionchanged` notes and parameter lists without warnings.\n- Run the test suite (`pytest`) to confirm the `__init_subclass__` change doesn't break subclasses of `Flask` that override methods.\n- Create a `Flask` subclass that overrides `update_template_context` and confirm it is handled the same way as the other wrapped methods.\n\n## Notes\n- The docstrings state that the old signatures of these methods are deprecated and will not be supported in Flask 4.0. The diff only changes docstrings, so confirm that the deprecation behavior exists in the code and is not only documented here.\n- Adding `update_template_context` to the `__init_subclass__` list changes how subclass overrides of that method are checked. Review this part closely.",
+          "usd": 0.000959,
+          "inputTokens": 3515,
+          "outputTokens": 1215,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately covers every change in the diff, including the __init_subclass__ addition, docstring updates, and :meta private: swap, with sensible caveats, though the vague test steps and the 'checked' phrasing for __init_subclass__ need slight tweaks.",
+            "usd": 0.010152,
+            "inputTokens": 4531,
+            "outputTokens": 109
+          }
+        }
+      }
+    },
+    {
+      "id": "psf__requests__6667",
+      "source": {
+        "id": "psf__requests__6667",
+        "owner": "psf",
+        "repo": "requests",
+        "number": 6667,
+        "title": "Avoid reloading root certificates to improve concurrent performance",
+        "url": "https://github.com/psf/requests/pull/6667",
+        "repoUrl": "https://github.com/psf/requests",
+        "license": "Apache-2.0",
+        "mergedAt": "2024-05-15T20:07:26Z",
+        "chars": 3254
+      },
+      "diffChars": 3254,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nPreloads a single SSL context with the default CA bundle at module import and reuses it for `verify=True` connections. This avoids calling `load_verify_locations()` per connection, as the code comment notes it is slow. The change also handles `verify` pointing to a CA directory in `_urllib3_request_context`.\n\n## Changes\n**`src/requests/adapters.py`**\n- Adds the module-level `_preloaded_ssl_context`. It is created with urllib3's `create_urllib3_context()` and loaded with `extract_zipped_paths(DEFAULT_CA_BUNDLE_PATH)`.\n- `_urllib3_request_context`:\n  - `verify=True` now passes `ssl_context=_preloaded_ssl_context` in the pool kwargs.\n  - When `verify` is a string, a directory path now sets `ca_cert_dir`. A file path still sets `ca_certs`.\n- `HTTPAdapter.cert_verify`:\n  - Sets `conn.cert_reqs = \"CERT_REQUIRED\"` up front.\n  - Only resolves and validates a CA location when `verify` is a path string.\n  - When `verify=True`, `ca_certs` and `ca_cert_dir` are no longer set on the connection.\n\n## How to test\n1. Request an HTTPS URL with default settings, for example `requests.get(\"https://example.com\")`. Confirm it succeeds and pools receive the preloaded `ssl_context`.\n2. Request with `verify=\"/path/to/bundle.pem\"` and confirm the request uses `ca_certs`.\n3. Request with `verify=\"/path/to/cert_dir/\"` and confirm the request uses `ca_cert_dir`.\n4. Request with `verify=\"/nonexistent\"` and confirm it raises `OSError`.\n5. Request with `verify=False` and confirm it behaves as before.\n6. Run the existing adapter and TLS test suites.\n\n## Notes\n- The default CA bundle is now loaded at import time. A missing or invalid bundle will fail on `import requests` rather than on the first request.\n- The explicit existence check and `OSError` for a missing default bundle in `cert_verify` were removed.\n- One SSL context is now shared across all default-verify pools. Any code that mutates that context will affect every connection that uses it.",
+          "usd": 0.022308,
+          "inputTokens": 1742,
+          "outputTokens": 767,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "The description accurately covers the preloaded context, the verify branching in both functions, and the import-time failure risk, and its test steps are usable, but the 'code comment notes it is slow' attribution is slightly off and the testing steps are manual and vague.",
+            "usd": 0.00644,
+            "inputTokens": 2710,
+            "outputTokens": 102
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\n\nThis change preloads the default CA bundle into a shared SSL context at import time, so `verify=True` no longer reloads the bundle on every connection. It also lets `verify` accept a CA directory as well as a file.\n\n## Changes\n\n- **`adapters.py` module level:** Adds `_preloaded_ssl_context`, created with `create_urllib3_context()` and loaded with the default CA bundle from `DEFAULT_CA_BUNDLE_PATH`. Imports `create_urllib3_context` from `urllib3.util.ssl_`.\n- **`_urllib3_request_context`:**\n  - `verify is True` passes `_preloaded_ssl_context` as `ssl_context` in pool kwargs.\n  - A string `verify` that is a directory is passed as `ca_cert_dir`. A string that is a file is passed as `ca_certs`, as before.\n- **`HTTPAdapter.cert_verify`:**\n  - Always sets `conn.cert_reqs = \"CERT_REQUIRED\"` for HTTPS when verification is on.\n  - Only handles a custom path when `verify` is a string. It checks that the path exists, then sets `ca_certs` or `ca_cert_dir` depending on whether the path is a file or directory.\n  - No longer falls back to the default bundle path here, so the default bundle is not checked or loaded per connection.\n\n## How to test\n\n1. Run the existing adapter and SSL tests, for example `pytest tests/test_requests.py -k \"ssl or verify or cert\"`.\n2. Make an HTTPS request with default settings (`requests.get(\"https://example.com\")`) and confirm it succeeds.\n3. Make an HTTPS request with `verify=False` and confirm it succeeds without verification.\n4. Pass `verify=\"/path/to/bundle.pem\"` and confirm the custom file is used.\n5. Pass `verify=\"/path/to/certs_dir/\"` (a hashed CA directory) and confirm it is used.\n6. Pass `verify=\"/nonexistent\"` and confirm an `OSError` is raised.\n\n## Notes\n\n- The default CA bundle is now loaded when `requests.adapters` is imported. If the bundle is missing or unreadable, the import itself will fail, not the first request.\n- A string `verify` pointing at a directory now works, where previously it only handled files via `ca_certs`.",
+          "usd": 0.0007122000000000001,
+          "inputTokens": 1742,
+          "outputTokens": 1076,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Accurate and well organized, but the claim that a directory for verify is new is wrong since cert_verify already handled directories via ca_cert_dir before; the diff only adds it to _urllib3_request_context.",
+            "usd": 0.006354,
+            "inputTokens": 2727,
+            "outputTokens": 90
+          }
+        }
+      }
+    },
+    {
+      "id": "psf__requests__6767",
+      "source": {
+        "id": "psf__requests__6767",
+        "owner": "psf",
+        "repo": "requests",
+        "number": 6767,
+        "title": "Revert caching a default SSLContext",
+        "url": "https://github.com/psf/requests/pull/6767",
+        "repoUrl": "https://github.com/psf/requests",
+        "license": "Apache-2.0",
+        "mergedAt": "2025-06-13T16:42:08Z",
+        "chars": 3716
+      },
+      "diffChars": 3716,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nRemoves the module-level preloaded `SSLContext` from `requests/adapters.py`. HTTPS connections with `verify=True` now load CA certificates from the default bundle path in `cert_verify` again, instead of reusing a context built at import time.\n\n## Changes\n**`src/requests/adapters.py`**\n- Removed the `create_urllib3_context` import and the `_preloaded_ssl_context` that was built at import time from `DEFAULT_CA_BUNDLE_PATH`, including its `ImportError` fallback for interpreters without `ssl`.\n- `_urllib3_request_context`: no longer injects `ssl_context` into `pool_kwargs` when `verify is True`. It also no longer inspects the pool manager's `connection_pool_kw` for an existing `ssl_context`.\n- `HTTPAdapter.cert_verify`:\n  - When `verify is True`, it now falls back to `extract_zipped_paths(DEFAULT_CA_BUNDLE_PATH)` and sets `conn.ca_certs` or `conn.ca_cert_dir`.\n  - The path-existence check (`OSError`) now applies to both custom and default bundle paths.\n  - `conn.cert_reqs = \"CERT_REQUIRED\"` is set after the path is validated.\n\n## How to test\n1. Run the test suite, especially the adapter and SSL tests: `pytest tests/`.\n2. `requests.get(\"https://example.com\")` should succeed using the default CA bundle.\n3. `requests.get(url, verify=\"/path/to/bundle.pem\")` and `verify=\"/path/to/certdir\"` should use the given file or directory.\n4. `verify=\"/nonexistent\"` should raise `OSError` (\"Could not find a suitable TLS CA certificate bundle\").\n5. `verify=False` should still disable verification.\n\n## Notes\n- Behaviour change: the CA bundle is loaded per connection, not once at import. With `verify=True`, connections no longer share a preloaded `SSLContext`.\n- If the default CA bundle path is missing or empty, `verify=True` now raises `OSError` in `cert_verify`.",
+          "usd": 0.021928,
+          "inputTokens": 1902,
+          "outputTokens": 716,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately matches the diff in removals, the new cert_verify fallback, OSError behavior, and the per-connection loading note, with usable test steps, though 'again' hints at a revert it doesn't state.",
+            "usd": 0.006548,
+            "inputTokens": 2819,
+            "outputTokens": 91
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nThis change removes the module-level preloaded SSL context in `requests/adapters.py` and routes default certificate verification through the CA bundle path instead. `verify=True` no longer reuses a shared `SSLContext`.\n\n## Changes\n- **`adapters.py` imports:** Removed the `create_urllib3_context` import.\n- **Module level:** Removed the `_preloaded_ssl_context` setup, including its `try`/`except ImportError` guard around `import ssl`.\n- **`_urllib3_request_context`:** Removed the `should_use_default_ssl_context` logic and the branch that set `pool_kwargs[\"ssl_context\"]` when `verify is True`.\n- **`HTTPAdapter.cert_verify`:**\n  - When `verify` is `True`, the default bundle from `extract_zipped_paths(DEFAULT_CA_BUNDLE_PATH)` is now used.\n  - When `verify` is a string, that path is used.\n  - The existence check now runs for both cases and raises `OSError` before `cert_reqs` is set.\n  - `ca_certs` or `ca_cert_dir` is set based on whether the path is a file or a directory.\n\n## How to test\n1. Make an HTTPS request with the default settings (`requests.get(\"https://example.com\")`) and confirm it succeeds.\n2. Make an HTTPS request with `verify=False` and confirm certificate verification is skipped.\n3. Pass `verify=\"/path/to/ca-bundle.pem\"` with a valid file and confirm the request succeeds.\n4. Pass `verify` as a directory containing CA certificates and confirm it is used as `ca_cert_dir`.\n5. Pass `verify=\"/nonexistent\"` and confirm an `OSError` is raised with the \"invalid path\" message.\n6. Run the existing test suite, especially the SSL and adapter tests.\n\n## Notes\n- **Behavior change:** The default CA bundle is now loaded for each HTTPS connection through `ca_certs`, rather than once at import time through a shared `SSLContext`.\n- **Missing default bundle:** If the default CA bundle is absent, the `OSError` is now raised when a request is made, not at import time.\n- **No `ssl` fallback:** The `ImportError` fallback is gone, so an interpreter built without the `ssl` module is no longer handled by this code path.",
+          "usd": 0.0007852,
+          "inputTokens": 1902,
+          "outputTokens": 1190,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "The description accurately covers the removals and the cert_verify rewrite, and the testing steps are usable, but the Notes make a couple of claims that go beyond the diff, such as the default bundle loading on each connection and an import-time failure for a missing bundle.",
+            "usd": 0.006826,
+            "inputTokens": 2888,
+            "outputTokens": 105
+          }
+        }
+      }
+    },
+    {
+      "id": "psf__requests__6951",
+      "source": {
+        "id": "psf__requests__6951",
+        "owner": "psf",
+        "repo": "requests",
+        "number": 6951,
+        "title": "docs: fix dead links to kenreitz.org",
+        "url": "https://github.com/psf/requests/pull/6951",
+        "repoUrl": "https://github.com/psf/requests",
+        "license": "Apache-2.0",
+        "mergedAt": "2025-06-01T18:07:18Z",
+        "chars": 3303
+      },
+      "diffChars": 3303,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nRemoves links to kenreitz.org from the documentation and replaces the \"Be Cordial\" section of the contributing guide with a Code of Conduct section that points to the Python Software Foundation Code of Conduct.\n\n## Changes\n- **`docs/conf.py`**: Removed the kenreitz.org hyperlink from the `copyright` string. The text \"A Kenneth Reitz Project\" stays as plain text.\n- **`docs/dev/contributing.rst`**:\n  - Replaced the \"Be Cordial\" section, including the quote and the link to the essay, with a new \"Code of Conduct\" section.\n  - The new section asks contributors to follow the PSF Code of Conduct (https://policies.python.org/python.org/code-of-conduct/).\n- **`docs/user/advanced.rst`**:\n  - Reworded the Transport Adapters introduction to drop the reference to the \"described here\" essay.\n  - Removed the now-unused `described here` link target.\n\n## How to test\n1. Build the docs locally, e.g. `cd docs && make html`, and confirm there are no new warnings about undefined or unreferenced link targets.\n2. Open the contributing guide and check that:\n   - The \"Code of Conduct\" section renders correctly.\n   - The PSF Code of Conduct link resolves.\n3. Open the Advanced Usage page and confirm the \"Transport Adapters\" section reads correctly and contains no broken links.\n4. Check the page footer and confirm the copyright text renders as plain text with no link.\n5. Optionally, run `grep -r kenreitz.org docs/` to see whether any other kenreitz.org links remain outside the files changed here.",
+          "usd": 0.017896,
+          "inputTokens": 1724,
+          "outputTokens": 550,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.72,
+            "reason": "Description accurately covers all three changed files with no invented claims, and the testing steps are practical, though it states no motivation and the grep step is a mildly speculative extra.",
+            "usd": 0.00571,
+            "inputTokens": 2475,
+            "outputTokens": 76
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nUpdates the documentation to remove links to Kenneth Reitz's personal essays and replace the \"Be Cordial\" contributor guideline with a reference to the Python Software Foundation Code of Conduct. The copyright footer also loses its link to the personal projects page.\n\n## Changes\n- `docs/conf.py`: Removed the hyperlink from the copyright line, leaving plain text \"A Kenneth Reitz Project\".\n- `docs/dev/contributing.rst`: Replaced the \"Be Cordial\" section with a \"Code of Conduct\" section that links to the Python Software Foundation Code of Conduct. The reference to the \"be cordial or be on your way\" essay is removed.\n- `docs/user/advanced.rst`:\n  - Rewrote the Transport Adapters introduction to drop the \"described here\" link and its inline reference.\n  - Removed the `described here` link target at the bottom of the section.\n\n## How to test\n- Build the docs (for example, `cd docs && make html`) and confirm there are no unresolved reference warnings.\n- Open the built Contributing page and verify the \"Code of Conduct\" section renders and its link points to `https://policies.python.org/python.org/code-of-conduct/`.\n- Open the Advanced Usage page, go to \"Transport Adapters,\" and confirm the paragraph renders correctly with no broken links.\n- Check the footer copyright text on the built pages.\n\n## Notes\n- The \"Be Cordial\" heading is gone, so any existing links to `contributing.html#be-cordial` will break.",
+          "usd": 0.00042639999999999996,
+          "inputTokens": 1724,
+          "outputTokens": 508,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Description accurately covers all three file changes with usable build-and-check steps; the only unsupported bit is the anchor-break note, which is plausible but minor, so a small tweak at most.",
+            "usd": 0.005686,
+            "inputTokens": 2433,
+            "outputTokens": 82
+          }
+        }
+      }
+    },
+    {
+      "id": "psf__requests__6962",
+      "source": {
+        "id": "psf__requests__6962",
+        "owner": "psf",
+        "repo": "requests",
+        "number": 6962,
+        "title": "test: Add new test to check netrc auth leak",
+        "url": "https://github.com/psf/requests/pull/6962",
+        "repoUrl": "https://github.com/psf/requests",
+        "license": "Apache-2.0",
+        "mergedAt": "2025-06-05T11:21:47Z",
+        "chars": 1632
+      },
+      "diffChars": 1632,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds a regression test checking that netrc credentials are matched to the actual request host. URLs with a userinfo section, such as `http://example.com:@host`, must not pull credentials from the netrc entry for the userinfo \"host\".\n\n## Changes\n- **`tests/test_requests.py`**\n  - Imports `tempfile`.\n  - Adds `test_basicauth_with_netrc_leak`, which:\n    - Writes a temporary netrc file with two entries: `example.com` with wrong credentials, and the httpbin host with `user`/`pass`.\n    - Points `NETRC` at that file.\n    - Requests `http://example.com:@<httpbin-host>/basic-auth/user/pass`.\n    - Asserts a `200` response, which only happens if the httpbin host's credentials are used rather than the `example.com` ones.\n    - Restores `NETRC` and deletes the temp file afterwards.\n\n## How to test\n- Run `pytest tests/test_requests.py -k test_basicauth_with_netrc_leak` and confirm it passes.\n- Optionally, run it against code that resolves netrc by the userinfo-derived host. It should fail with a 401.\n\n## Notes\n- The diff contains only the test, with no library code changes. If the fix is not already in the codebase, this test is expected to fail.\n- In `finally`, the test sets `NETRC` to `\"\"` when it was previously unset, rather than deleting it. This leaves an empty `NETRC` variable in the environment for later tests in the same process.",
+          "usd": 0.014264,
+          "inputTokens": 1056,
+          "outputTokens": 502,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "The description accurately covers the test, its setup, assertion and cleanup, and correctly flags the NETRC restoration quirk, though the 'fails with 401' claim for unfixed code is somewhat speculative.",
+            "usd": 0.004438,
+            "inputTokens": 1759,
+            "outputTokens": 92
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds a regression test checking that an explicit empty-password URL credential (`http://example.com:@host`) does not cause netrc credentials for `example.com` to be used instead of the netrc entry for the request's actual host.\n\n## Changes\n- `tests/test_requests.py`: new test method `test_basicauth_with_netrc_leak` in the auth test class.\n  - Uses the `httpbin` fixture's `basic-auth/user/pass` endpoint as the target.\n  - Writes a temporary netrc file containing a `wronguser`/`wrongpass` entry for `example.com` and a `user`/`pass` entry for the httpbin host.\n  - Points the `NETRC` environment variable at the temporary file, and restores the previous value and deletes the file in a `finally` block.\n  - Requests the URL with `example.com:` as the userinfo and asserts a 200 response.\n- Adds `import tempfile` to support the test.\n\n## How to test\n1. Run the new test: `pytest tests/test_requests.py -k test_basicauth_with_netrc_leak`.\n2. Confirm it passes, and that the response is 200, meaning the httpbin netrc credentials were used.\n\n## Notes\n- The test sets `NETRC` in `os.environ` and restores it afterward. If the prior value was unset, the `finally` block sets it to an empty string rather than removing it.",
+          "usd": 0.00033360000000000003,
+          "inputTokens": 1056,
+          "outputTokens": 456,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately describes the test, its setup, cleanup and the NETRC empty-string caveat, but slightly misstates the scenario by treating 'example.com' as the userinfo (username) with empty password, which is roughly right, and omits that the fix is in a separate change, so only light edits are needed.",
+            "usd": 0.004616,
+            "inputTokens": 1713,
+            "outputTokens": 119
+          }
+        }
+      }
+    },
+    {
+      "id": "sindresorhus__ky__757",
+      "source": {
+        "id": "sindresorhus__ky__757",
+        "owner": "sindresorhus",
+        "repo": "ky",
+        "number": 757,
+        "title": "Fix `dispatcher` option being ignored",
+        "url": "https://github.com/sindresorhus/ky/pull/757",
+        "repoUrl": "https://github.com/sindresorhus/ky",
+        "license": "MIT",
+        "mergedAt": "2025-10-13T03:58:18Z",
+        "chars": 4027
+      },
+      "diffChars": 4027,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nRemoves `dispatcher` and `priority` from `requestOptionsRegistry` so they are now passed as separate options to `fetch()`. The `Request` constructor does not accept these fetch-only options, so before this change they never reached `fetch()`. The Undici-based `RequestInitRegistry` type is also removed.\n\n## Changes\n**`source/core/constants.ts`**\n- Removed `dispatcher` and `priority` from `requestOptionsRegistry`.\n- Added a comment explaining what the registry is for and why these two keys are excluded.\n- `requestOptionsRegistry` is no longer typed as `RequestInitRegistry`. It is now declared `as const`.\n\n**`source/types/request.ts`**\n- Removed the Undici type copies (`UndiciRequestInit` and related types), `CombinedRequestInit` and `RequestInitRegistry`.\n\n**`test/fetch.ts`**\n- Added tests checking that `dispatcher` and `priority` reach the `init` argument of a custom `fetch`.\n\n## How to test\n1. Run the test suite (for example `npm test`) and confirm the new tests in `test/fetch.ts` pass:\n   - `fetch-only options like dispatcher are passed to fetch`\n   - `priority option is passed to fetch`\n2. Optionally, in Node, pass an Undici `Agent` as `dispatcher` to `ky()` and confirm the agent is used for the request.\n\n## Notes\n- `RequestInitRegistry` has been removed from `source/types/request.ts`. Any code importing it will break.\n- `requestOptionsRegistry` is no longer type-checked against the full `RequestInit` key set. New standard `RequestInit` keys will not trigger a type error if they are missing from the registry.",
+          "usd": 0.02104,
+          "inputTokens": 2310,
+          "outputTokens": 590,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Accurately covers the registry change, type removal, and new tests, and the testing steps and caveats are usable, but the 'before this change they never reached fetch()' claim is an inference the diff doesn't fully show, and the optional Agent step is unverified.",
+            "usd": 0.007242,
+            "inputTokens": 3101,
+            "outputTokens": 104
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nRemoves the hand-written Undici/RequestInit type definitions and makes `dispatcher` and `priority` fetch-only options that are no longer excluded from being passed to `fetch()`. Adds tests confirming both options reach `fetch()`.\n\n## Changes\n- `source/types/request.ts`: Deletes the Undici type shims and the `RequestInitRegistry` type. The file now only exports `KyRequest`.\n- `source/core/constants.ts`:\n  - Drops the `RequestInitRegistry` type annotation, so `requestOptionsRegistry` is typed by its literal object with `as const`.\n  - Removes `dispatcher` and `priority` from `requestOptionsRegistry`, so they are no longer treated as Request options.\n  - Adds a comment explaining that these are fetch-only options the `Request` constructor does not accept.\n- `test/fetch.ts`: Adds two tests:\n  - `fetch-only options like dispatcher are passed to fetch`\n  - `priority option is passed to fetch`\n\n## How to test\n1. Run the test suite: `npm test`.\n2. Confirm the two new tests in `test/fetch.ts` pass.\n3. Optionally, pass `dispatcher` or `priority` to `ky()` with a custom `fetch` and check that the value appears on the `init` argument.\n4. Run the type checker to confirm `source/` still compiles without the removed types.\n\n## Notes\n- `requestOptionsRegistry` is no longer typed against `RequestInit`. Its keys are now checked only by the literal object, so a key missing from the registry will not cause a compile error.\n- `RequestInitRegistry` is removed from `source/types/request.ts`. Any external imports of that type will break.",
+          "usd": 0.000521,
+          "inputTokens": 2310,
+          "outputTokens": 580,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately describes the diff (type shim removal, registry changes, two new tests) with usable test steps and honest caveats; the claim that externally imported RequestInitRegistry will break is a slight speculation since it wasn't exported publicly, but minor.",
+            "usd": 0.007232,
+            "inputTokens": 3091,
+            "outputTokens": 105
+          }
+        }
+      }
+    },
+    {
+      "id": "sindresorhus__ky__880",
+      "source": {
+        "id": "sindresorhus__ky__880",
+        "owner": "sindresorhus",
+        "repo": "ky",
+        "number": 880,
+        "title": "Fix `signal` replacement when extending instances",
+        "url": "https://github.com/sindresorhus/ky/pull/880",
+        "repoUrl": "https://github.com/sindresorhus/ky",
+        "license": "MIT",
+        "mergedAt": "2026-08-26T18:19:52Z",
+        "chars": 5587
+      },
+      "diffChars": 5587,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nLets `.extend()` replace or remove inherited `signal` options instead of always combining them. Signal handling in `deepMerge` now applies only to the root-level `signal` option, so a `signal` key inside nested objects such as `json` goes through normal merging.\n\n## Changes\n- **`source/utils/merge.ts`** (`deepMergeInternal`):\n  - `replaceOption` is now unwrapped before the signal check, so `replaceOption(signal)` works for signals.\n  - A root-level `signal` set with `replaceOption(...)` or set to `undefined` clears the signals collected so far.\n  - `AbortSignal` collection only happens for the root options level (`isRoot && key === 'signal'`). Previously any `signal` key holding an `AbortSignal`, at any depth, was collected.\n  - Fixed a typo in a comment.\n- **Docs** (`readme.md`, `source/types/ky.ts`): explain that signals are combined when extending, and how to replace or remove them.\n- **Tests** (`test/main.ts`):\n  - The existing merge test now also checks that aborting the instance signal aborts a request that passes its own signal.\n  - New tests cover `replaceOption(signal)`, `signal: undefined` and nested `json.signal` handling.\n\n## How to test\n1. Run the test suite (`npm test`), focusing on the signal tests in `test/main.ts`.\n2. Manually:\n   - Create an instance with `ky.create({signal})`, then call `.extend({signal: replaceOption(other)})`.\n   - Aborting the parent signal should no longer abort requests. Aborting `other` should.\n   - With `.extend({signal: undefined})`, aborting the parent signal should not affect requests.\n\n## Notes\nThis is a behavior change. Before, a `signal: undefined` in `.extend()` did not remove the inherited signal. It now does. Also, an `AbortSignal` stored under a nested `signal` key (for example in `json`) is no longer pulled out as a request signal.",
+          "usd": 0.023924,
+          "inputTokens": 2621,
+          "outputTokens": 672,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description matches the diff on every claim, covering the merge.ts logic, docs, tests and the behavior change, with usable testing steps; only minor unverifiable speculation about prior behavior keeps it from a perfect score.",
+            "usd": 0.007938,
+            "inputTokens": 3494,
+            "outputTokens": 95
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nChanges how `AbortSignal`s are combined when extending a Ky instance. Signals are now merged across `.extend()` calls, and `replaceOption(signal)` or `signal: undefined` can be used to replace or remove an inherited signal. Signal handling is now limited to root-level options, so nested keys such as `json.signal` are no longer treated as signals.\n\n## Changes\n- `source/utils/merge.ts`: In `deepMergeInternal`, the `signal` special case now applies only when `isRoot` is true. A root `signal` that is a replace marker or `undefined` clears previously collected signals before the new value is handled. The `AbortSignal` check now runs after `replaceState` unwrapping, so `replaceOption(signal)` is recognized.\n- `source/utils/merge.ts`: Fixed a typo in a comment (\"can be remove\" to \"can be removed\") and removed a stray backtick.\n- `source/types/ky.ts`: Added JSDoc for `.extend()` describing signal combining and how to replace or remove signals.\n- `readme.md`: Added the same signal-combining note to the `.extend()` section.\n- `test/main.ts`:\n  - Extended the existing signal-merge test to check that aborting an instance-level signal fails a request that has its own fresh signal.\n  - Added a test that `replaceOption(signal)` replaces the parent signal.\n  - Added a test that `signal: undefined` removes the parent signal.\n  - Added a test that a `signal` key nested in `json` is not treated as a signal.\n\n## How to test\n- Run the test suite (`npm test`), focusing on the signal tests in `test/main.ts`.\n- Manually check that:\n  1. `ky.create({signal: a}).extend({signal: b})` aborts requests when either `a` or `b` aborts.\n  2. Using `replaceOption(b)` ignores `a` after extending.\n  3. Using `signal: undefined` ignores `a` after extending.\n  4. A `signal` inside `json` is sent in the body and does not affect the request signal.\n\n## Notes\n- Behavior change: signals from parent instances are now combined on `.extend()` instead of the last one winning. Code that relied on the previous behavior may need `replaceOption` or `signal: undefined`.",
+          "usd": 0.0006396,
+          "inputTokens": 2621,
+          "outputTokens": 755,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 2,
+            "copyProbability": 0.2,
+            "reason": "The description mostly matches the diff, but it wrongly claims signals are newly merged on .extend() (the diff only fixes replace/undefined/nested handling) and the manual step 4 says a nested json signal is sent in the body, which the test contradicts.",
+            "usd": 0.008204,
+            "inputTokens": 3577,
+            "outputTokens": 105
+          }
+        }
+      }
+    },
+    {
+      "id": "sindresorhus__ky__881",
+      "source": {
+        "id": "sindresorhus__ky__881",
+        "owner": "sindresorhus",
+        "repo": "ky",
+        "number": 881,
+        "title": "Fix progress callbacks for empty request and response bodies",
+        "url": "https://github.com/sindresorhus/ky/pull/881",
+        "repoUrl": "https://github.com/sindresorhus/ky",
+        "license": "MIT",
+        "mergedAt": "2026-08-28T03:13:25Z",
+        "chars": 10514
+      },
+      "diffChars": 10514,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nProgress callbacks now fire a final completion event for empty body streams. Previously, `withProgress` skipped the `flush` callback when no chunk had been received. Empty uploads and downloads therefore never reported `percent: 1`. The docs are updated to match the actual callback behavior.\n\n## Changes\n- **`source/utils/body.ts`**: In `withProgress`, `flush()` now always calls `onProgress`. When no chunk was seen, it passes an empty `Uint8Array`, which produces `{percent: 1, totalBytes: 0, transferredBytes: 0}` for empty streams.\n- **Docs (`readme.md`, `source/types/options.ts`)**:\n  - `totalBytes` may now be `0` for an empty transfer.\n  - Removed the outdated notes saying the chunk is empty on the first download call or the last upload call. The docs now say an empty chunk is passed when an empty body stream completes.\n  - Removed the `0% - 0 of 1271 bytes` line from the example output.\n- **Tests**:\n  - `test/stream.ts`: new tests for empty request body upload progress and empty response body download progress.\n  - `test/browser.ts`: new browser test for empty-response download progress. The 204 test is cleaned up (typed `Progress[]`, trailing space removed from the title, response text asserted as `''`) and still expects no progress events.\n\n## How to test\n1. Run the test suite, including `test/stream.ts` and `test/browser.ts`.\n2. Manually, run `ky.post(url, {body: '', onUploadProgress})` and check that the callback fires exactly once with `{percent: 1, totalBytes: 0, transferredBytes: 0}` and an empty chunk.\n3. Request an endpoint that returns `content-length: 0` with `onDownloadProgress` and check for the same single event.\n\n## Notes\nThis is a behavior change: callers that relied on progress callbacks never firing for empty bodies will now receive one completion event.",
+          "usd": 0.03268,
+          "inputTokens": 4870,
+          "outputTokens": 660,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.72,
+            "reason": "Description accurately matches the diff across code, docs, and tests, with usable testing steps and a sensible behavior-change note; only minor inferences (e.g. 'previously never reported percent: 1') are slightly unverified.",
+            "usd": 0.012412,
+            "inputTokens": 5731,
+            "outputTokens": 95
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nProgress callbacks for upload and download now fire once on stream completion even when the body is empty, reporting `percent: 1` with an empty `chunk`. Previously, empty streams produced no final callback. Docs and types are updated to match.\n\n## Changes\n- `source/utils/body.ts`: `withProgress` flush handler now always invokes `onProgress` on completion. If no chunk was seen, it passes an empty `Uint8Array` with `transferredBytes` 0.\n- `source/types/options.ts`: Updated `Progress.totalBytes` and `onDownloadProgress`/`onUploadProgress` JSDoc. `totalBytes` may be `0` for an empty transfer. The chunk notes now describe the empty-stream case instead of the \"empty for first/last call\" wording.\n- `readme.md`: Matching documentation updates. The `0% - 0 of 1271 bytes` example output was removed from both download and upload examples.\n- `test/stream.ts`: Added tests for an empty request body on upload progress and an empty response body (`content-length: 0`) on download progress. Each expects a single event with `{percent: 1, totalBytes: 0, transferredBytes: 0}`.\n- `test/browser.ts`: Added a browser test for an empty download body. Reworked the existing 204 test to read the response text and expect `''`. Also fixed a trailing space in its title.\n\n## How to test\n- Run the stream tests: `test/stream.ts` for the new empty upload and download cases.\n- Run the browser tests, which include the new `onDownloadProgress completes for an empty response body` case and the updated 204 case.\n- Manually: call `ky.post(url, {body: '', onUploadProgress})` and `ky(url, {onDownloadProgress})` against an endpoint returning an empty body. Confirm the callback fires once with `percent: 1` and a zero-length chunk.\n\n## Notes\n- Behavior change: callbacks now fire once for empty streams where they previously fired zero times. Consumers that assumed at least one non-empty chunk should check this.\n- The removed `0% - 0 of 1271 bytes` example line no longer matches the implementation, since the first callback is now emitted at completion.",
+          "usd": 0.000854,
+          "inputTokens": 4870,
+          "outputTokens": 734,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "The description accurately covers the flush change, docs/types updates, and tests with no invented claims; the minor flaw is the \"no longer matches\" note about the removed example line, which is a slight inference, and the 204 test still expects no progress.",
+            "usd": 0.0126,
+            "inputTokens": 5805,
+            "outputTokens": 99
+          }
+        }
+      }
+    },
+    {
+      "id": "sindresorhus__ky__883",
+      "source": {
+        "id": "sindresorhus__ky__883",
+        "owner": "sindresorhus",
+        "repo": "ky",
+        "number": 883,
+        "title": "Preserve caller stack for schema validation errors",
+        "url": "https://github.com/sindresorhus/ky/pull/883",
+        "repoUrl": "https://github.com/sindresorhus/ky",
+        "license": "MIT",
+        "mergedAt": "2026-09-05T23:23:00Z",
+        "chars": 6299
+      },
+      "diffChars": 6299,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nKeeps the caller's frames in async stack traces for errors from `.json(schema)` validation and from operations run inside `#raceWithTotalTimeout`. Errors raised after the `totalTimeout` deadline are still reported as timeouts.\n\n## Changes\n**`source/core/Ky.ts`**\n- `.json(schema)`: awaits `validateJsonWithSchema` instead of returning its promise directly, so the caller stays in the stack when validation fails. Includes an eslint disable comment that explains the `return await`.\n- `#raceWithTotalTimeout`:\n  - Awaits `operation()` when no total timeout is set.\n  - Races `operation()` directly against the timer. It no longer wraps the result in `{status, value/error}` objects.\n  - Rejections now go to a `catch` block. If the total deadline has already passed, it aborts the controller and returns `timedOutOperation`. Otherwise it rethrows the original error.\n  - When the timer wins, a late-resolving operation still has its returned body cancelled. A late rejection is swallowed.\n\n**Tests**\n- `test/hooks.ts`: checks that a `beforeRequest` hook response arriving after `totalTimeout` fires has its body cancelled.\n- `test/main.ts`:\n  - Checks that `SchemaValidationError` stacks include the calling functions, both with `totalTimeout: false` and with `totalTimeout: 10_000`.\n  - Checks that an async validator's error is passed through unchanged, keeps the caller in its stack, and does not abort the request signal.\n\n## How to test\n1. Run the test suite, for example `npm test`. To check only the affected areas, run `test/main.ts` and `test/hooks.ts`.\n2. Confirm that the new tests and the existing `totalTimeout` tests pass. The existing tests include \"takes precedence over a hook error produced after the deadline\".",
+          "usd": 0.025064,
+          "inputTokens": 3111,
+          "outputTokens": 631,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "The description matches the diff closely: the await changes, the direct race, the new catch block and the late-body cancellation are all covered accurately, and the tests are described correctly; the only gap is that it omits the diff's removal of `Promise.resolve().then(operation)` wrapping.",
+            "usd": 0.009006,
+            "inputTokens": 3943,
+            "outputTokens": 112
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nChanges how `Ky` races requests against `totalTimeout` so that errors thrown by the operation keep the caller's async stack, and fixes the handling of responses that arrive after the timeout has already won. Schema validation in `.json(schema)` is also awaited so its errors keep the caller's stack.\n\n## Changes\n- `source/core/Ky.ts` `#raceWithTotalTimeout`:\n  - Removed the `Promise.resolve().then(operation).then(...).catch(...)` wrapper that converted results into `{status, value | error}` objects.\n  - The operation promise is now raced directly against the timeout.\n  - If the operation rejects, the error is rethrown. If the total deadline has already passed at that point, the method aborts the controller and returns `timedOutOperation` instead.\n  - When the timer wins, a late-resolving response is cancelled via `#cancelReturnedBody`. Rejections from that late promise are caught and ignored.\n- `source/core/Ky.ts` `#raceWithTotalTimeout` without a total timeout: now `return await operation()`.\n- `source/core/Ky.ts` `.json()` parsing: when a schema is provided, the result of `validateJsonWithSchema` is now awaited.\n- ESLint `no-return-await` and `@typescript-eslint/return-await` are disabled inline on the three `await` returns.\n- `test/hooks.ts`: added a test that a `beforeRequest` hook response produced after the timer wins is cancelled and the request throws `TimeoutError`.\n- `test/main.ts`:\n  - Added a test that `SchemaValidationError` stacks include the calling functions, with and without `totalTimeout`.\n  - Added a test that async validator errors propagate unchanged and do not abort the request signal.\n\n## How to test\n- Run the test suite: `npm test` (or the relevant AVA target).\n- Focus on the new tests:\n  - `test/hooks.ts`: \"totalTimeout cancels a hook response produced after the timer wins\"\n  - `test/main.ts`: \".json(schema) keeps the caller in the error stack with and without totalTimeout\" and \".json(schema) preserves async validator errors without aborting the request\"\n- Manually exercise a request with `totalTimeout` where a hook or fetch resolves after the deadline, and confirm the response body is cancelled and `TimeoutError` is thrown.\n\n## Notes\n- Behaviour change: when the operation rejects after the deadline has passed, the method now returns `timedOutOperation` (producing a `TimeoutError`) rather than rethrowing the original error. The existing test \"totalTimeout takes precedence over a hook error produced after the deadline\" covers this path.\n- The `eslint-disable` comments are needed to keep the `await` for stack preservation and should be reviewed if the lint rules change.",
+          "usd": 0.0007836000000000001,
+          "inputTokens": 3111,
+          "outputTokens": 945,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "Description accurately covers the race refactor, awaited validation, eslint disables and new tests, with only minor issues like a slightly speculative 'behaviour change' note and a generic manual testing step.",
+            "usd": 0.009374,
+            "inputTokens": 4257,
+            "outputTokens": 86
+          }
+        }
+      }
+    },
+    {
+      "id": "spf13__cobra__2356",
+      "source": {
+        "id": "spf13__cobra__2356",
+        "owner": "spf13",
+        "repo": "cobra",
+        "number": 2356,
+        "title": "fix: prevent completions from mutating os.Args via append side effect",
+        "url": "https://github.com/spf13/cobra/pull/2356",
+        "repoUrl": "https://github.com/spf13/cobra",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-04-24T20:41:58Z",
+        "chars": 2890
+      },
+      "diffChars": 2890,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes shell completion so it no longer mutates the caller's arguments slice. Before this change, `getCompletions` could write `\"--\"` into the shared backing array of `os.Args` when `TraverseChildren` was enabled. The test references spf13/cobra#2257.\n\n## Changes\n- **`completions.go`**: In `Command.getCompletions`, `trimmedArgs` is now a fresh copy of `args[:len(args)-1]` instead of a sub-slice. A later `append(..., \"--\")` can no longer overwrite elements of the original slice, which may be `os.Args`.\n- **`completions_test.go`**: Adds `TestCompletionDoesNotMutateOsArgs`. The test:\n  - sets `os.Args` to `root __completeNoDesc x` without calling `SetArgs`, so `ExecuteC` reads from `os.Args[1:]`;\n  - enables `TraverseChildren`;\n  - asserts that `os.Args` keeps its length and contents after completion runs.\n\n## How to test\n1. Run `go test -run TestCompletionDoesNotMutateOsArgs ./...` and confirm it passes.\n2. Optionally, revert the change in `completions.go` and rerun. The test should fail with `os.Args[2]` changed from `\"x\"` to `\"--\"`.\n3. Run the full suite with `go test ./...` to check for regressions in completion behavior.\n\n## Notes\n- The new test overrides `os.Args` and restores it afterward. Its program name is `\"root\"`, which bypasses the `cobra.test` guard in `ExecuteC()`.",
+          "usd": 0.017748,
+          "inputTokens": 1762,
+          "outputTokens": 535,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.6,
+            "reason": "Accurately describes the copy fix and the new test with usable testing steps; the only unverifiable bit is the claim that reverting makes the test fail with os.Args[2] becoming \"--\", which comes from the test comments and is hedged as 'should'.",
+            "usd": 0.006046,
+            "inputTokens": 2498,
+            "outputTokens": 105
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nFixes a bug where shell completion could overwrite the caller's `os.Args` in place when `TraverseChildren` is enabled. `getCompletions` now copies the trimmed argument slice before appending `\"--\"` to it, so the append no longer writes into the shared backing array.\n\n## Changes\n- `completions.go` (`getCompletions`): `trimmedArgs` is built as a fresh slice copied from `args[:len(args)-1]` instead of aliasing the input slice.\n- `completions_test.go`: added `TestCompletionDoesNotMutateOsArgs`, which runs a completion request through `ExecuteC()` with `os.Args` set to `root __completeNoDesc x` and `TraverseChildren` enabled. It checks that `os.Args` keeps its original length and contents afterward.\n\n## How to test\n1. Run `go test -run TestCompletionDoesNotMutateOsArgs ./...`. The test should pass.\n2. Optionally, confirm the test catches the bug by reverting the `completions.go` change and rerunning it. The test should fail with `os.Args[2]` reported as mutated to `\"--\"`.\n3. Run the full suite with `go test ./...` to check for regressions in the completion tests.\n\n## Notes\n- The test refers to issue #2257 in a comment. The issue link is taken from the test comment and has not been verified against the diff.",
+          "usd": 0.00040570000000000005,
+          "inputTokens": 1762,
+          "outputTokens": 459,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Description accurately reflects the copy fix and the new test, with usable test steps; minor issues are the odd unverified-issue note and the claim that the append happens on trimmedArgs when the test comment says finalArgs.",
+            "usd": 0.005774,
+            "inputTokens": 2422,
+            "outputTokens": 93
+          }
+        }
+      }
+    },
+    {
+      "id": "spf13__cobra__2389",
+      "source": {
+        "id": "spf13__cobra__2389",
+        "owner": "spf13",
+        "repo": "cobra",
+        "number": 2389,
+        "title": "Add Ollama to projects_using_cobra",
+        "url": "https://github.com/spf13/cobra/pull/2389",
+        "repoUrl": "https://github.com/spf13/cobra",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-04-15T18:47:24Z",
+        "chars": 585
+      },
+      "diffChars": 585,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds Ollama to the list of projects using Cobra.\n\n## Changes\n- `site/content/projects_using_cobra.md`: added an entry for [Ollama](https://github.com/ollama/ollama), placed in alphabetical order between Okteto and OpenShift.\n\n## How to test\n- Open `site/content/projects_using_cobra.md` and confirm the Ollama entry appears in alphabetical order.\n- Confirm the link points to https://github.com/ollama/ollama and the page renders correctly.",
+          "usd": 0.00616,
+          "inputTokens": 670,
+          "outputTokens": 174,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.8,
+            "reason": "Accurately describes the one-line addition and its alphabetical placement between Okteto and OpenShift, with no invented claims; the render check is a minor stretch but reasonable.",
+            "usd": 0.00289,
+            "inputTokens": 1045,
+            "outputTokens": 80
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds Ollama to the list of projects using Cobra on the site's \"Projects Using Cobra\" page.\n\n## Changes\n- `site/content/projects_using_cobra.md`: added an Ollama entry linking to `https://github.com/ollama/ollama`, placed between Okteto and OpenShift to keep the alphabetical order.\n\n## How to test\n- Build or preview the site and open the \"Projects Using Cobra\" page.\n- Confirm the Ollama entry appears in the list and its link opens the ollama/ollama repository.",
+          "usd": 0.0001575,
+          "inputTokens": 670,
+          "outputTokens": 181,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.8,
+            "reason": "Accurately describes the one-line addition, its alphabetical placement between Okteto and OpenShift, and gives simple, usable verification steps without inventing anything.",
+            "usd": 0.002864,
+            "inputTokens": 1052,
+            "outputTokens": 76
+          }
+        }
+      }
+    },
+    {
+      "id": "spf13__cobra__2397",
+      "source": {
+        "id": "spf13__cobra__2397",
+        "owner": "spf13",
+        "repo": "cobra",
+        "number": 2397,
+        "title": "#2396: Add cobra unique args validator",
+        "url": "https://github.com/spf13/cobra/pull/2397",
+        "repoUrl": "https://github.com/spf13/cobra",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-04-25T23:07:42Z",
+        "chars": 2932
+      },
+      "diffChars": 2932,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds a new built-in positional argument validator, `NoDuplicateArgs`, which returns an error if any positional argument value is given more than once.\n\n## Changes\n- **`args.go`**: New `NoDuplicateArgs(cmd *Command, args []string) error` validator. It tracks the args it has already seen and returns `duplicate argument \"<arg>\" for \"<command path>\"` on the first repeat.\n- **`args_test.go`**: New tests and a `noDuplicateArgsWithDuplicate` helper covering:\n  - unique args (success)\n  - duplicate args, both with and without `ValidArgs` set (error)\n  - composition via `MatchAll(OnlyValidArgs, NoDuplicateArgs)` with a repeated invalid arg. This confirms the `OnlyValidArgs` error is reported first.\n- **`site/content/user_guide.md`**: Documents `NoDuplicateArgs` in the list of built-in content validators.\n\n## How to test\n1. Run `go test ./... -run NoDuplicateArgs` and confirm the new tests pass.\n2. Optionally, wire it into a command and run it with a repeated argument:\n   ```go\n   cmd := &cobra.Command{\n       Use:  \"c\",\n       Args: cobra.NoDuplicateArgs,\n       Run:  func(cmd *cobra.Command, args []string) {},\n   }\n   ```\n   - `c one two` should succeed.\n   - `c one one` should fail with `duplicate argument \"one\" for \"c\"`.\n3. Check that the user guide entry renders correctly.\n\n## Notes\n- Comparison is exact string matching, so `one` and `One` are treated as different values.\n- When combined with other validators via `MatchAll`, the order of the validators determines which error is reported.",
+          "usd": 0.019268,
+          "inputTokens": 1852,
+          "outputTokens": 593,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "Accurately describes the validator, tests, and docs with a usable test plan; minor unsupported details (MatchAll order note, case-sensitivity remark are inferable) and an optional manual step keep it near paste-ready.",
+            "usd": 0.006242,
+            "inputTokens": 2646,
+            "outputTokens": 95
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds a new positional argument validator, `NoDuplicateArgs`, which returns an error when the same argument value is passed more than once. The diff includes unit tests and a user guide entry for the validator.\n\n## Changes\n- `args.go`: added `NoDuplicateArgs(cmd, args)`, which tracks seen values in a map and returns a `duplicate argument \"<arg>\" for \"<command path>\"` error on the first repeat.\n- `args_test.go`: added a helper `noDuplicateArgsWithDuplicate` and tests covering:\n  - distinct args succeed\n  - duplicate args fail\n  - duplicate args fail when combined with `ValidArgs` set\n  - combining with `OnlyValidArgs` via `MatchAll` reports the invalid-arg error for `\"a\", \"a\"`\n- `site/content/user_guide.md`: documented `NoDuplicateArgs` under the built-in validators, in the content-of-arguments list.\n\n## How to test\n1. Run `go test ./...` and confirm the new `TestNoDuplicateArgs*` tests pass.\n2. Optionally, write a small command with `Args: NoDuplicateArgs`:\n   - `cmd one two` should run normally.\n   - `cmd one one` should fail with `duplicate argument \"one\" for \"<cmd>\"`.\n3. Check that the user guide renders the new bullet under the validators section.\n\n## Notes\n- The validator is opt-in and does not change the behavior of existing validators or the default `ArbitraryArgs`.\n- Duplicate detection is exact string comparison, so case differences such as `One` and `one` are treated as distinct.",
+          "usd": 0.0004582,
+          "inputTokens": 1852,
+          "outputTokens": 546,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Description accurately reflects the diff (new validator, tests, docs, error format, exact-match behavior) with usable test steps, though the MatchAll test detail and 'diff includes' phrasing are slightly awkward.",
+            "usd": 0.006138,
+            "inputTokens": 2599,
+            "outputTokens": 94
+          }
+        }
+      }
+    },
+    {
+      "id": "spf13__cobra__2429",
+      "source": {
+        "id": "spf13__cobra__2429",
+        "owner": "spf13",
+        "repo": "cobra",
+        "number": 2429,
+        "title": "fix: resolve macOS test link failure and update lint rules",
+        "url": "https://github.com/spf13/cobra/pull/2429",
+        "repoUrl": "https://github.com/spf13/cobra",
+        "license": "Apache-2.0",
+        "mergedAt": "2026-07-11T00:43:07Z",
+        "chars": 2243
+      },
+      "diffChars": 2243,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nLets the test matrix use external linking for macOS builds on Go versions before 1.24, and adds golangci-lint exclusion rules. The workflow comment says macOS runners require binaries to contain an `LC_UUID` load command. Go 1.24+ writes it natively. Older versions need the system linker.\n\n## Changes\n**CI (`.github/workflows/test.yml`)**\n- Adds a job-level `GO_TEST_FLAGS` env var.\n- It is set to `-ldflags=-linkmode=external` when `matrix.platform == 'macOS'` and `matrix.go < 24`. Otherwise it is empty.\n\n**Makefile**\n- `test` and `richtest` now pass `$(GO_TEST_FLAGS)` to `go test` / `richgo test`. When the variable is unset, behaviour is unchanged.\n\n**Lint config (`.golangci.yml`)**\n- Enables `warn-unused` for exclusions.\n- Adds exclusion rules:\n  - Turns off `goconst` in `_test.go` files.\n  - Ignores `goconst` reports for the strings `true`, `bash`, `zsh`, `fish` and `powershell`.\n  - In `_test.go` files, ignores `nolintlint` reports for an unused `//nolint:staticcheck` directive. Some Go/staticcheck versions in the matrix flag these spots and others don't.\n\n## How to test\n- Check that the CI matrix passes. Pay particular attention to the macOS jobs with Go < 1.24.\n- Locally, run `make test` and confirm nothing changes when `GO_TEST_FLAGS` is unset.\n- Run `GO_TEST_FLAGS=-ldflags=-linkmode=external make test` and confirm the flag is passed through.\n- Run `make lint` and confirm it passes with the new exclusion rules.\n\n## Notes\n- External linking calls the system linker, so it needs cgo and a C toolchain. This should be fine on GitHub's macOS runners, but `CGO_ENABLED=0` would break it.\n- Linting in test files is a little looser now. `goconst` is turned off there, and unused `//nolint:staticcheck` directives in tests are no longer reported.",
+          "usd": 0.02034,
+          "inputTokens": 1370,
+          "outputTokens": 743,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.45,
+            "reason": "Accurately covers all three file changes and the testing steps are usable, but the cgo/C toolchain note and 'should be fine on GitHub runners' are unsupported speculation, and the warn-unused placement claim is slightly loose, so it needs minor edits.",
+            "usd": 0.005708,
+            "inputTokens": 2314,
+            "outputTokens": 108
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nThis change works around a macOS linking problem on older Go versions in CI and relaxes some lint rules for test files. On macOS runners with Go below 1.24, test binaries are linked externally so they include the `LC_UUID` load command that the runner requires.\n\n## Changes\n- **`.github/workflows/test.yml`**: Adds a job-level `GO_TEST_FLAGS` env var. It is set to `-ldflags=-linkmode=external` when the platform is macOS and the Go version is below 24, and is empty otherwise.\n- **`Makefile`**: The `test` and `richtest` targets now pass `$(GO_TEST_FLAGS)` to `go test`. When the variable is empty, the command is unchanged.\n- **`.golangci.yml`**:\n  - Enables `warn-unused` for the linter block that contains these settings.\n  - Excludes `goconst` in `_test.go` files.\n  - Excludes `goconst` findings for the string literals `true`, `bash`, `zsh`, `fish`, and `powershell`.\n  - Excludes `nolintlint`'s \"unused `//nolint:staticcheck`\" warning in `_test.go` files, because staticcheck results differ across Go versions in the matrix.\n\n## How to test\n- Run `make test` locally and confirm `go test -v ./...` runs with no extra flags.\n- Run `GO_TEST_FLAGS=-ldflags=-linkmode=external make test` to confirm the variable is passed through.\n- Run `golangci-lint run` and confirm it passes on both a current and an older Go toolchain, since the nolint exclusion targets version differences.\n- In CI, check that the macOS jobs with Go 1.23 and below pick up the external linkmode flag, and that the other jobs do not.\n\n## Notes\n- The workflow change only takes effect if the CI test step runs `make test` or `make richtest`. Those targets are the only ones that read `GO_TEST_FLAGS`. Confirm the test step uses them.\n- The `.golangci.yml` edits are placed under an existing linter settings block. Check that the `rules` and `warn-unused` keys are read by the intended linter for the installed golangci-lint version.",
+          "usd": 0.000743,
+          "inputTokens": 1370,
+          "outputTokens": 1212,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "The description accurately covers all three files and gives usable test steps, but it hedges on whether CI uses make and whether the .golangci.yml keys are valid, which a developer would need to verify or trim.",
+            "usd": 0.005466,
+            "inputTokens": 2303,
+            "outputTokens": 86
+          }
+        }
+      }
+    },
+    {
+      "id": "vitest-dev__vitest__11935",
+      "source": {
+        "id": "vitest-dev__vitest__11935",
+        "owner": "vitest-dev",
+        "repo": "vitest",
+        "number": 11935,
+        "title": "perf: resolve CLI file filters once instead of per test file",
+        "url": "https://github.com/vitest-dev/vitest/pull/11935",
+        "repoUrl": "https://github.com/vitest-dev/vitest",
+        "license": "MIT",
+        "mergedAt": "2026-11-11T08:28:04Z",
+        "chars": 2139
+      },
+      "diffChars": 2139,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nRefactors `filterTestFiles` so that per-filter values are computed once, before iterating over test files, rather than recomputed for every test file and filter pair. It also adds e2e cases for case-insensitive and relative-path filters.\n\n## Changes\n- **`packages/vitest/src/node/projects/globProjectFiles.ts`**\n  - `filterTestFiles` now maps `filters` to a `patterns` array up front. Each entry holds the original filter, whether it is absolute, its lowercase form, and its lowercase path relative to `dir` (with a trailing `/` preserved).\n  - The per-test-file check uses these precomputed values. Matching logic is unchanged: an absolute-path prefix match, or a case-insensitive substring match on the filter or its relative path.\n- **`test/e2e/test/testname-pattern.test.ts`**\n  - Adds `match by partial pattern` cases for `'EXAMPLE'` (uppercase filter) and `'fixtures/filters/test/example'` (relative path filter).\n\n## How to test\n1. Run the e2e test: `test/e2e/test/testname-pattern.test.ts`.\n2. Confirm all `match by partial pattern` cases pass, including the new `EXAMPLE` and `fixtures/filters/test/example` cases.\n3. Optionally, in a project with several test files, run `vitest <filter>` with an uppercase name, a relative path, a directory with a trailing `/` and an absolute path. Check that the same files are selected as before.",
+          "usd": 0.015504,
+          "inputTokens": 1356,
+          "outputTokens": 504,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.72,
+            "reason": "Accurately describes the hoisting refactor, unchanged matching logic, and the two added e2e cases, with usable testing steps and no invented claims.",
+            "usd": 0.004842,
+            "inputTokens": 2061,
+            "outputTokens": 72
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nRefactors `filterTestFiles` so each filter's normalized forms (lowercased, relative path) are computed once up front instead of on every test file. Also adds e2e cases for case-insensitive and relative-path filters.\n\n## Changes\n- `packages/vitest/src/node/projects/globProjectFiles.ts`: `filterTestFiles` now precomputes a `patterns` array per filter, holding the original filter, whether it is absolute, its lowercased form, and its lowercased relative path. The per-file check reads from these precomputed values.\n- `packages/vitest/src/node/projects/globProjectFiles.ts`: the absolute-path check (`isAbsolute` and `startsWith`) behaves as before, but now uses the precomputed fields.\n- `test/e2e/test/testname-pattern.test.ts`: added filter cases `EXAMPLE` (uppercase) and `fixtures/filters/test/example` (root-relative path) to the partial-pattern test.\n\n## How to test\n- Run the e2e test file: `pnpm test:e2e test/e2e/test/testname-pattern.test.ts` (or the equivalent for your setup).\n- Confirm the `match by partial pattern` cases pass for `example`, `/example`, `EXAMPLE`, `fixtures/filters/test/example`, and the absolute `resolve(...)` path.\n- Optionally run the Vitest CLI with a file filter from the repo root against `fixtures/filters` and check that the same files are selected as before the change.",
+          "usd": 0.0003886,
+          "inputTokens": 1356,
+          "outputTokens": 506,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately describes the precompute refactor and the two added e2e cases with no invented claims; only the test command and 'root-relative' wording are slightly guessed, needing a small tweak.",
+            "usd": 0.004956,
+            "inputTokens": 2063,
+            "outputTokens": 83
+          }
+        }
+      }
+    },
+    {
+      "id": "vitest-dev__vitest__11939",
+      "source": {
+        "id": "vitest-dev__vitest__11939",
+        "owner": "vitest-dev",
+        "repo": "vitest",
+        "number": 11939,
+        "title": "fix(pool): terminate stuck orphaned forks workers",
+        "url": "https://github.com/vitest-dev/vitest/pull/11939",
+        "repoUrl": "https://github.com/vitest-dev/vitest",
+        "license": "MIT",
+        "mergedAt": "2026-11-12T04:02:28Z",
+        "chars": 9541
+      },
+      "diffChars": 9541,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nAdds a detached \"watchdog\" process that tracks forked pool workers and sends them `SIGKILL` when the main Vitest process dies. This covers workers that cannot notice the parent's death on their own because they are blocked on synchronous code.\n\n## Changes\n**Watchdog runtime (`src/runtime/workers/watchdog.ts`, new)**\n- Keeps a set of worker PIDs that it updates from `watch` / `unwatch` IPC messages.\n- Ignores `SIGINT`, `SIGTERM` and `SIGHUP`, so it outlives the main process when the whole process group receives a signal (for example on Ctrl+C or when the terminal closes).\n- On IPC `disconnect`, it sends `SIGKILL` to every tracked PID and then exits.\n- Registered as the `workers/watchdog` entry in `rollup.config.js`.\n\n**Node side (`src/node/pools/watchdog.ts`, new)**\n- `watchProcess(child, distPath)` starts the watchdog on first use, registers the child's PID, and unregisters it when the child exits.\n- The watchdog is forked with ignored stdio, empty `execArgv` and `NODE_OPTIONS` unset. It is unref'd, along with its IPC channel, so it never keeps the main process alive. Errors from it are swallowed, so losing it only loses the cleanup.\n- `stopWatchdog()` disconnects the watchdog once no PIDs are being watched.\n\n**Integration**\n- `ForksPoolWorker` calls `watchProcess` on each forked worker.\n- `Pool.close()` calls `stopWatchdog()` after cancelling.\n\n**Tests (`test/e2e/test/pool-worker-exit.test.ts`)**\n- Extracted a `killMainProcessDuringTest` helper. It reads the worker PID from stdout instead of from a temp file.\n- Added cases for `forks` and `vmForks` workers stuck in `while (true) {}`. Each case checks that the worker is killed after the main process gets `SIGKILL`.\n\n## How to test\n1. Run `test/e2e/test/pool-worker-exit.test.ts`.\n2. Check it manually:\n   - Write a test that contains `while (true) {}`.\n   - Run it with `--pool=forks`.\n   - Kill the main Vitest process with `SIGKILL`.\n   - Confirm the worker process is gone and no `vitest-watchdog` process is left running.\n\n## Notes\n- Every run that uses a forks-based pool now spawns one extra background process, named `vitest-watchdog`.",
+          "usd": 0.036456,
+          "inputTokens": 4779,
+          "outputTokens": 867,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.5,
+            "reason": "The description accurately covers the watchdog, integration points and tests, but it calls the watchdog \"detached\" although the fork is not detached, and the manual step expecting no leftover watchdog is unsupported.",
+            "usd": 0.012594,
+            "inputTokens": 5847,
+            "outputTokens": 90
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nAdds a watchdog process that kills forks-pool worker processes when the main Vitest process dies, including workers blocked on synchronous code that cannot notice the disconnect themselves. Also extends the existing \"worker exits when main process dies\" e2e coverage to the `vmForks` pool and to a worker stuck in a busy loop.\n\n## Changes\n- **`src/node/pools/watchdog.ts`** (new): `watchProcess()` lazily forks a detached-from-keepalive watchdog child (`dist/workers/watchdog.js`) on first use and sends it `watch`/`unwatch` IPC messages for each worker PID. `stopWatchdog()` disconnects it once no workers remain. The watchdog is `unref`'d so it never keeps the main process alive.\n- **`src/runtime/workers/watchdog.ts`** (new): Standalone script that tracks worker PIDs. On IPC `disconnect` (main process gone), it sends `SIGKILL` to every tracked PID and exits. It ignores `SIGINT`, `SIGTERM` and `SIGHUP` so terminal/Ctrl+C signals don't take it down before cleanup.\n- **`src/node/pools/workers/forksWorker.ts`**: stores `distPath` and calls `watchProcess()` after forking each worker.\n- **`src/node/pools/pool.ts`**: `Pool.close()` calls `stopWatchdog()` after cancelling.\n- **`rollup.config.js`**: adds `workers/watchdog` as a build entry.\n- **`test/e2e/test/pool-worker-exit.test.ts`**: refactors the existing test into a `killMainProcessDuringTest` helper that reads the worker PID from stdout (`worker-pid:<pid>`) instead of a file. Adds a `test.for(['forks', 'vmForks'])` case where the worker is blocked in `while (true) {}`.\n\n## How to test\n1. Build the package (`pnpm build` in `packages/vitest`).\n2. Run the e2e suite: `pnpm test:e2e pool-worker-exit`.\n3. Manually: run `vitest --run --pool=forks` on a test that starts a long-lived or busy loop, then kill the main Vitest process with `SIGKILL`. Confirm the worker PID disappears within a few seconds.\n4. Confirm a normal run still exits cleanly and leaves no `vitest-watchdog` process behind.\n\n## Notes\n- The watchdog is only started for the `forks` pool path (`ForksPoolWorker`). The `vmForks` e2e case is included in the test, but this diff does not show a `watchProcess()` call in the vmForks worker, so verify that case actually exercises the watchdog.\n- The watchdog ignores SIGINT/SIGTERM/SIGHUP by design, so it relies on IPC disconnect to act. If the main process is killed in a way that does not close the IPC channel, cleanup depends on the OS closing that channel.",
+          "usd": 0.0009794,
+          "inputTokens": 4779,
+          "outputTokens": 1003,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "Description is accurate to the diff and covers all files, but a few small misstatements (\"detached-from-keepalive\" wording, an unverified vmForks note, a manual test step about stopWatchdog leaving no process) mean it needs light edits.",
+            "usd": 0.012996,
+            "inputTokens": 5983,
+            "outputTokens": 103
+          }
+        }
+      }
+    },
+    {
+      "id": "vitest-dev__vitest__12115",
+      "source": {
+        "id": "vitest-dev__vitest__12115",
+        "owner": "vitest-dev",
+        "repo": "vitest",
+        "number": 12115,
+        "title": "docs: proper JavaScript capitalization",
+        "url": "https://github.com/vitest-dev/vitest/pull/12115",
+        "repoUrl": "https://github.com/vitest-dev/vitest",
+        "license": "MIT",
+        "mergedAt": "2026-11-26T08:06:30Z",
+        "chars": 3011
+      },
+      "diffChars": 3011,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nFixes the capitalization of \"Javascript\" to \"JavaScript\" in the coverage and profiling documentation.\n\n## Changes\n- `docs/guide/coverage.md`:\n  - V8 provider description text.\n  - Istanbul pros list (\"Works on any JavaScript runtime\").\n  - Two `<Box>` labels in the Istanbul flow diagram (\"Pre‑instrumentation on JavaScript side\", \"Collect coverage results from JavaScript scope\").\n- `docs/guide/profiling-test-performance.md`: coverage profiling paragraph.\n\n## How to test\n1. Run the docs site locally and open the Coverage guide. Check that the V8 provider section, the Istanbul pros list and the Istanbul flow diagram show \"JavaScript\".\n2. Open the Profiling Test Performance guide and check the coverage profiling paragraph.\n3. Optionally, search `docs/guide/coverage.md` and `docs/guide/profiling-test-performance.md` for \"Javascript\" to confirm no occurrences remain.",
+          "usd": 0.01372,
+          "inputTokens": 1665,
+          "outputTokens": 353,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 5,
+            "copyProbability": 0.8,
+            "reason": "Description accurately matches the diff: all five capitalization fixes across two files are listed, with no invented claims, and the testing steps are simple and usable.",
+            "usd": 0.005148,
+            "inputTokens": 2219,
+            "outputTokens": 71
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nCorrects the capitalization of \"JavaScript\" in the coverage and test performance profiling docs. The previous spelling \"Javascript\" is replaced throughout the affected pages.\n\n## Changes\n- `docs/guide/coverage.md`: Fixed \"Javascript\" to \"JavaScript\" in the V8 provider description, the Istanbul feature list (\"Works on any JavaScript runtime\"), and the flow diagram labels (\"Pre‑instrumentation on JavaScript side\", \"Collect coverage results from JavaScript scope\").\n- `docs/guide/profiling-test-performance.md`: Fixed \"Javascript\" to \"JavaScript\" in the note about large minified files being picked up by code coverage.\n\n## How to test\n- Build the docs site (e.g. `pnpm docs:build`) and confirm it completes without errors.\n- Open the Coverage and Profiling Test Performance guide pages and check that \"JavaScript\" appears correctly in the updated sentences and the diagram labels.",
+          "usd": 0.000333,
+          "inputTokens": 1665,
+          "outputTokens": 333,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.65,
+            "reason": "Accurately describes the capitalization fixes in both files, with correct locations (4 in coverage.md, 1 in profiling doc); the only unverified detail is the `pnpm docs:build` command name, which is hedged with 'e.g.'.",
+            "usd": 0.005428,
+            "inputTokens": 2199,
+            "outputTokens": 103
+          }
+        }
+      }
+    },
+    {
+      "id": "vitest-dev__vitest__12117",
+      "source": {
+        "id": "vitest-dev__vitest__12117",
+        "owner": "vitest-dev",
+        "repo": "vitest",
+        "number": 12117,
+        "title": "perf: parse inlined modules once",
+        "url": "https://github.com/vitest-dev/vitest/pull/12117",
+        "repoUrl": "https://github.com/vitest-dev/vitest",
+        "license": "MIT",
+        "mergedAt": "2026-11-27T08:25:19Z",
+        "chars": 3045
+      },
+      "diffChars": 3045,
+      "arms": {
+        "opus": {
+          "model": "claude-opus-5-5",
+          "text": "## Summary\nChanges how `VitestModuleEvaluator` wraps and invokes module code. Modules are now wrapped in a parenthesized `async function` instead of an async arrow function and called with the global object as `this`, so a module's top-level `this` resolves to the global object.\n\n## Changes\n**`packages/vitest/src/runtime/moduleRunner/moduleEvaluator.ts`**\n- Added a private `globalObject` field to `VitestModuleEvaluator`:\n  - When `vmOptions` is provided, it is set via `vm.runInContext('globalThis', vmOptions.context)`.\n  - Otherwise it is set to `globalThis`.\n- The module wrapper changed from `'use strict';async (...)=>{{ ... }}` to `'use strict';(async function(...){{ ... }})`. A code comment notes that V8 compiles a parenthesized function eagerly, so module code is parsed once.\n- `initModule` is now invoked with `initModule.call(this.globalObject, ...argumentsValues)`.\n\n**Tests**\n- Added fixture `test/unit/test/fixtures/top-level-this.ts`, which exports the module's top-level `this`.\n- Added `test/unit/test/top-level-this.test.ts`, which asserts that it equals `globalThis`.\n\n## How to test\n1. Run the new test: `vitest run test/unit/test/top-level-this.test.ts` from the `test/unit` package.\n2. Run the existing test suites. Pay attention to those using VM pools (`vmThreads` / `vmForks`), since `globalObject` comes from the VM context there.\n3. Optionally, confirm that stack traces and source-mapped error positions in failing tests are unchanged after the wrapper change.\n\n## Notes\n- **Behavior change:** top-level `this` in modules run by Vitest now refers to the global object (or the VM context's global). Previously, with an arrow function wrapper, it was inherited from the evaluator's call site. Code that relied on the old value may behave differently.\n- Under `'use strict'`, `arguments` inside module code now refers to the wrapper function's arguments. With the arrow function it was not bound by the wrapper.",
+          "usd": 0.021428,
+          "inputTokens": 1727,
+          "outputTokens": 726,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.4,
+            "reason": "The summary and changes are accurate to the diff, but the Notes claim that top-level `this` was previously 'inherited from the evaluator's call site' is speculative (it would be the enclosing function's `this`, likely undefined), and the 'arguments' note and stack-trace testing step add unsupported speculation, so it needs some trimming.",
+            "usd": 0.006628,
+            "inputTokens": 2654,
+            "outputTokens": 132
+          }
+        },
+        "haiku": {
+          "model": "claude-haiku-5-5",
+          "text": "## Summary\nMakes top-level `this` inside evaluated modules refer to the global object, matching script semantics. Module code is now wrapped in a parenthesized function expression, and the initializer is invoked with the global object as `this`.\n\n## Changes\n- `moduleEvaluator.ts`: added a `globalObject` field, set to the VM context's `globalThis` when `vmOptions` is provided, otherwise to `globalThis`.\n- `moduleEvaluator.ts`: changed the module wrapper from `async (args)=>{...}` to `(async function(args){...})`, and updated the closing brackets to match.\n- `moduleEvaluator.ts`: the module initializer is now called with `initModule.call(this.globalObject, ...)`.\n- Added fixture `test/unit/test/fixtures/top-level-this.ts` exporting `this` at module top level.\n- Added `test/unit/test/top-level-this.test.ts`, which asserts the exported value is `globalThis`.\n\n## How to test\n- Run the new unit test: `pnpm vitest run test/unit/test/top-level-this.test.ts` (from the repo root, or within `test/unit` as appropriate).\n- Run the existing unit suite to check that module evaluation is otherwise unchanged.\n\n## Notes\n- Arrow functions do not bind `this`, so the previous wrapper gave top-level `this` as `undefined` in ESM. This change alters that behavior for any module that reads top-level `this`.\n- The comment in the diff says V8 compiles a parenthesized function eagerly so the code is parsed once. The diff does not include a benchmark, so the performance effect is not verified here.",
+          "usd": 0.00044720000000000003,
+          "inputTokens": 1727,
+          "outputTokens": 549,
+          "stopReason": "end_turn",
+          "judge": {
+            "score": 4,
+            "copyProbability": 0.55,
+            "reason": "Accurately covers the globalObject field, the wrapper change, the .call, and the fixture and test, and honestly flags that the eager-parse benefit is unverified; the only small flaw is the slightly hedgy test command and the claim that the arrow wrapper gave undefined, which is a reasonable inference.",
+            "usd": 0.006184,
+            "inputTokens": 2477,
+            "outputTokens": 123
+          }
+        }
+      }
+    }
+  ]
+}

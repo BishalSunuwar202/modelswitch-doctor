@@ -1,0 +1,47 @@
+diff --git a/clap_derive/src/derives/args.rs b/clap_derive/src/derives/args.rs
+index 0c64c2e2517..3ecce49a6e6 100644
+--- a/clap_derive/src/derives/args.rs
++++ b/clap_derive/src/derives/args.rs
+@@ -237,7 +237,7 @@ pub(crate) fn gen_augment(
+                 let next_display_order = item.next_display_order();
+                 let flatten_group_assert = if matches!(**ty, Ty::Option) {
+                     quote_spanned! { kind.span()=>
+-                        <#inner_type as clap::Args>::group_id().expect("cannot `#[flatten]` an `Option<Args>` with `#[group(skip)]`");
++                        let _ = <#inner_type as clap::Args>::group_id().expect("cannot `#[flatten]` an `Option<Args>` with `#[group(skip)]`");
+                     }
+                 } else {
+                     quote! {}
+diff --git a/tests/derive/deny_warnings.rs b/tests/derive/deny_warnings.rs
+index add89d1ca45..6b69c868611 100644
+--- a/tests/derive/deny_warnings.rs
++++ b/tests/derive/deny_warnings.rs
+@@ -13,6 +13,7 @@
+ // MIT/Apache 2.0 license.
+ 
+ #![deny(unused_qualifications)]
++#![deny(unused_results)]
+ #![deny(warnings)]
+ 
+ use clap::Parser;
+@@ -65,3 +66,21 @@ fn warning_unused_qualifications() {
+         pub(crate) left: L,
+     }
+ }
++
++#[test]
++fn warning_unused_results_for_option_flatten() {
++    #[derive(clap::Args)]
++    struct Inner {
++        #[arg(long)]
++        name: String,
++    }
++
++    #[derive(clap::Parser)]
++    struct Cli {
++        #[command(flatten)]
++        inner: Option<Inner>,
++    }
++
++    let parsed = Cli::try_parse_from(["test", "--name", "value"]).unwrap();
++    assert_eq!(parsed.inner.unwrap().name, "value");
++}

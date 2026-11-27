@@ -1,0 +1,50 @@
+[
+  {
+    "prefix": "smoke1",
+    "count": 20,
+    "seed": 1,
+    "broken": false,
+    "startedAt": "2026-11-27T11:49:55.075Z",
+    "finishedAt": "2026-11-27T11:49:57.958Z",
+    "inExperiment": 0,
+    "defaultFlags": 0,
+    "arms": {
+      "opus": {
+        "identities": 9,
+        "exposures": 9,
+        "costEvents": 9,
+        "copies": 6
+      },
+      "haiku": {
+        "identities": 11,
+        "exposures": 11,
+        "costEvents": 11,
+        "copies": 6
+      }
+    }
+  },
+  {
+    "prefix": "sim1",
+    "count": 400,
+    "seed": 42,
+    "broken": false,
+    "startedAt": "2026-11-27T13:00:14.619Z",
+    "finishedAt": "2026-11-27T13:00:55.663Z",
+    "inExperiment": 400,
+    "defaultFlags": 0,
+    "arms": {
+      "opus": {
+        "identities": 184,
+        "exposures": 184,
+        "costEvents": 184,
+        "copies": 106
+      },
+      "haiku": {
+        "identities": 216,
+        "exposures": 216,
+        "costEvents": 216,
+        "copies": 108
+      }
+    }
+  }
+]

@@ -1,0 +1,146 @@
+diff --git a/src/jsx/dom/index.test.tsx b/src/jsx/dom/index.test.tsx
+index 4ceb0de5a0..1b9e2f200d 100644
+--- a/src/jsx/dom/index.test.tsx
++++ b/src/jsx/dom/index.test.tsx
+@@ -1905,8 +1905,33 @@ describe('DOM', () => {
+   })
+ 
+   describe('useRef', async () => {
++    it('types: non-null initial value returns RefObject<T>', () => {
++      const ref = useRef(new Map<string, number>())
++      // .current is non-nullable; this line would not type-check without the overload
++      ref.current.set('a', 1)
++      expect(ref.current.get('a')).toBe(1)
++    })
++
++    it('types: null initial value returns RefObject<T | null>', () => {
++      const ref = useRef<HTMLDivElement>(null)
++      expect(ref.current).toBeNull()
++    })
++
++    it('types: undefined initial value returns RefObject<T | undefined>', () => {
++      const ref = useRef<number>(undefined)
++      expect(ref.current).toBeUndefined()
++      ref.current = 1
++      expect(ref.current).toBe(1)
++    })
++
+     it('simple', async () => {
+-      const Input = ({ label, ref }: { label: string; ref: RefObject<HTMLInputElement> }) => {
++      const Input = ({
++        label,
++        ref,
++      }: {
++        label: string
++        ref: RefObject<HTMLInputElement | null>
++      }) => {
+         return (
+           <div>
+             <label>{label}</label>
+@@ -2015,7 +2040,7 @@ describe('DOM', () => {
+     })
+ 
+     it('cleanup', async () => {
+-      const Child = ({ parent }: { parent: RefObject<HTMLElement> }) => {
++      const Child = ({ parent }: { parent: RefObject<HTMLElement | null> }) => {
+         useEffect(() => {
+           return () => {
+             parent.current?.setAttribute('data-cleanup', 'true')
+@@ -2115,7 +2140,7 @@ describe('DOM', () => {
+     })
+ 
+     it('cleanup', async () => {
+-      const Child = ({ parent }: { parent: RefObject<HTMLElement> }) => {
++      const Child = ({ parent }: { parent: RefObject<HTMLElement | null> }) => {
+         useLayoutEffect(() => {
+           return () => {
+             parent.current?.setAttribute('data-cleanup', 'true')
+@@ -2229,7 +2254,7 @@ describe('DOM', () => {
+     })
+ 
+     it('cleanup', async () => {
+-      const Child = ({ parent }: { parent: RefObject<HTMLElement> }) => {
++      const Child = ({ parent }: { parent: RefObject<HTMLElement | null> }) => {
+         useInsertionEffect(() => {
+           return () => {
+             parent.current?.setAttribute('data-cleanup', 'true')
+diff --git a/src/jsx/dom/intrinsic-element/components.ts b/src/jsx/dom/intrinsic-element/components.ts
+index 49526637fd..f6cf7f590f 100644
+--- a/src/jsx/dom/intrinsic-element/components.ts
++++ b/src/jsx/dom/intrinsic-element/components.ts
+@@ -22,7 +22,7 @@ export const clearCache = () => {
+ 
+ // this function is exported for testing and should not be used by the user
+ export const composeRef = <T>(
+-  ref: RefObject<T> | Function | undefined,
++  ref: RefObject<T | null> | Function | undefined,
+   cb: (e: T) => void | (() => void)
+ ): ((e: T) => () => void) => {
+   return useMemo(
+@@ -320,7 +320,7 @@ export const form: FC<
+   PropsWithChildren<{
+     action?: Function | string
+     method?: 'get' | 'post'
+-    ref?: RefObject<HTMLFormElement> | ((e: HTMLFormElement | null) => void | (() => void))
++    ref?: RefObject<HTMLFormElement | null> | ((e: HTMLFormElement | null) => void | (() => void))
+   }>
+ > = (props) => {
+   const { action, ...restProps } = props
+@@ -392,7 +392,7 @@ const formActionableElement = (
+     ...props
+   }: {
+     formAction?: Function | string
+-    ref?: RefObject<HTMLInputElement> | ((e: HTMLInputElement) => void | (() => void))
++    ref?: RefObject<HTMLInputElement | null> | ((e: HTMLInputElement) => void | (() => void))
+   }
+ ) => {
+   if (typeof formAction === 'function') {
+diff --git a/src/jsx/hooks/index.ts b/src/jsx/hooks/index.ts
+index 6fe3689501..1e7f548042 100644
+--- a/src/jsx/hooks/index.ts
++++ b/src/jsx/hooks/index.ts
+@@ -315,11 +315,15 @@ export const useCallback = <T extends Function>(callback: T, deps: readonly unkn
+   return callback
+ }
+ 
+-export type RefObject<T> = { current: T | null }
+-export const useRef = <T>(initialValue: T | null): RefObject<T> => {
++export type RefObject<T> = { current: T }
++
++export function useRef<T>(initialValue: T): RefObject<T>
++export function useRef<T>(initialValue: T | null): RefObject<T | null>
++export function useRef<T>(initialValue: T | undefined): RefObject<T | undefined>
++export function useRef<T>(initialValue?: T | null): RefObject<T | null | undefined> {
+   const buildData = buildDataStack.at(-1) as [unknown, NodeObject]
+   if (!buildData) {
+-    return { current: initialValue }
++    return { current: initialValue } as RefObject<T | null | undefined>
+   }
+   const [, node] = buildData
+ 
+@@ -368,13 +372,13 @@ export const useId = (): string => useMemo(() => `:r${(idCounter++).toString(32)
+ // Define to avoid errors. This hook currently does nothing.
+ export const useDebugValue = (_value: unknown, _formatter?: (value: unknown) => string): void => {}
+ 
+-export const createRef = <T>(): RefObject<T> => {
++export const createRef = <T>(): RefObject<T | null> => {
+   return { current: null }
+ }
+ 
+ export const forwardRef = <T, P = {}>(
+-  Component: (props: P, ref?: RefObject<T>) => JSX.Element
+-): ((props: P & { ref?: RefObject<T> }) => JSX.Element) => {
++  Component: (props: P, ref?: RefObject<T | null>) => JSX.Element
++): ((props: P & { ref?: RefObject<T | null> }) => JSX.Element) => {
+   return (props) => {
+     const { ref, ...rest } = props
+     return Component(rest as P, ref)
+@@ -382,7 +386,7 @@ export const forwardRef = <T, P = {}>(
+ }
+ 
+ export const useImperativeHandle = <T>(
+-  ref: RefObject<T>,
++  ref: RefObject<T | null>,
+   createHandle: () => T,
+   deps: readonly unknown[]
+ ): void => {

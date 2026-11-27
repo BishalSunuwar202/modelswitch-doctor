@@ -1,0 +1,451 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 76a94d6cc..610098c39 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,6 +1,107 @@
+-TBD
+-===
+-Unreleased changes. Release notes have not yet been written.
++16.0.0 (2026-11-22)
++===================
++ripgrep 16 is a new major version release of ripgrep that mostly has bug fixes,
++some minor performance improvements and a small number of new features. Here
++are some highlights:
++
++* There is now an `--in` flag for telling which files ripgrep should search
++by pointing to another containing line delimited file paths. (There is also a
++corresponding `--in0` flag for NUL delimited file paths.)
++* ripgrep now has a `-G/--glob-not` flag, which is recommended in lieu of using
++`!` to negate a glob. That is, `-g '!*.toml'` can now be spelled as
++`-G '*.toml'`.
++* ripgrep now respects a new `RIPGREP_THREADS` environment variable for setting
++the default number of threads to use for parallel searches. Whenever
++`-j/--threads` is specified on the command line (or in a configuration file),
++it takes precedence over the environment variable.
++* `riscv64` has been re-added to ripgrep's release pipeline. Binaries can now
++be downloaded for that target.
++
++Enhancements:
++
++* [#3522](https://github.com/BurntSushi/ripgrep/issues/3522):
++Add new `-G/--glob-not` flag for negating `-g/--glob`.
++* [#3425](https://github.com/BurntSushi/ripgrep/issues/3425), [#3622](https://github.com/BurntSushi/ripgrep/issues/3622), [#3511](https://github.com/BurntSushi/ripgrep/issues/3511):
++Add nushell completions via `--generate complete-nushell` (#3425).
++* [#3255](https://github.com/BurntSushi/ripgrep/issues/3255):
++Add Zed hyperlink alias.
++* [#2962](https://github.com/BurntSushi/ripgrep/issues/2962):
++Add POSIX character class support in bracket expressions.
++* [#3035](https://github.com/BurntSushi/ripgrep/issues/3035):
++Add `--max-bytes` flag to limit bytes per file.
++* [#273](https://github.com/BurntSushi/ripgrep/issues/273), [#3459](https://github.com/BurntSushi/ripgrep/issues/3459):
++Add --in/--in0 flags for reading file paths.
++* [#3317](https://github.com/BurntSushi/ripgrep/issues/3317), [#3415](https://github.com/BurntSushi/ripgrep/issues/3415):
++Support RIPGREP_THREADS environment variable.
++* [#3620](https://github.com/BurntSushi/ripgrep/issues/3620), [#3617](https://github.com/BurntSushi/ripgrep/issues/3617):
++Delay-load userenv.dll on Windows MSVC.
++
++Bug fixes:
++
++* [#3609](https://github.com/BurntSushi/ripgrep/issues/3609), [#3603](https://github.com/BurntSushi/ripgrep/issues/3603):
++Reject partial path components when stripping Unix prefixes.
++* [#3605](https://github.com/BurntSushi/ripgrep/issues/3605), [#3604](https://github.com/BurntSushi/ripgrep/issues/3604):
++Continue reading ignore files after invalid UTF-8 lines.
++* [#3607](https://github.com/BurntSushi/ripgrep/issues/3607), [#3614](https://github.com/BurntSushi/ripgrep/issues/3614):
++Statically link binary on Windows ARM64/MSVC (#3607).
++* [#3593](https://github.com/BurntSushi/ripgrep/issues/3593):
++`-v -m N -A k` printing the rest of the input as matches.
++* [#3581](https://github.com/BurntSushi/ripgrep/issues/3581), [#1764](https://github.com/BurntSushi/ripgrep/issues/1764):
++`-g !DIRNAME/` couldn't match when the CWD is `DIRNAME`.
++* [#2552](https://github.com/BurntSushi/ripgrep/issues/2552):
++Don't report ignored broken symlinks when following links.
++* [#3577](https://github.com/BurntSushi/ripgrep/issues/3577):
++Hostname buffer size at HOST_NAME_MAX.
++* [#3382](https://github.com/BurntSushi/ripgrep/issues/3382):
++Preserve buffered matches after parallel search errors.
++* [#3526](https://github.com/BurntSushi/ripgrep/issues/3526):
++Hyperlink paths that are not valid UTF-8.
++* [#2745](https://github.com/BurntSushi/ripgrep/issues/2745):
++Exclude path separator from character classes.
++* [#3534](https://github.com/BurntSushi/ripgrep/issues/3534):
++Detect symlink loops above the search root.
++* [#3617](https://github.com/BurntSushi/ripgrep/issues/3617):
++Don't compare against stdout when it's a pipe on Windows.
++* [#2958](https://github.com/BurntSushi/ripgrep/issues/2958):
++Sanitize paths by removing control codes in output.
++* [#3527](https://github.com/BurntSushi/ripgrep/issues/3527):
++Treat lone `!` gitignore line as a no-op.
++* [#3484](https://github.com/BurntSushi/ripgrep/issues/3484):
++Separate Scheme from Lisp file types.
++* [#3342](https://github.com/BurntSushi/ripgrep/issues/3342):
++Detect compressed files by magic number, not just extension.
++* [#3477](https://github.com/BurntSushi/ripgrep/issues/3477):
++Parse trailing spaces correctly in gitignore patterns.
++* [#1983](https://github.com/BurntSushi/ripgrep/issues/1983), [#3364](https://github.com/BurntSushi/ripgrep/issues/3364):
++`--json` should emit multiple matches in multiline mode.
++* [#3222](https://github.com/BurntSushi/ripgrep/issues/3222):
++Separate flags from paths in decompression commands.
++* [#3503](https://github.com/BurntSushi/ripgrep/issues/3503):
++Fall back past MAX_LOOK_AHEAD in multi-line match discovery.
++
++Documentation:
++
++* [#3598](https://github.com/BurntSushi/ripgrep/issues/3598):
++Clarify PATH environment variable in flag documentation.
++* [#3551](https://github.com/BurntSushi/ripgrep/issues/3551):
++Note that nesting `{...}` alternates is allowed.
++* [#3538](https://github.com/BurntSushi/ripgrep/issues/3538):
++Document git divergence in matched_path_or_any_parents.
++* [#3243](https://github.com/BurntSushi/ripgrep/issues/3243):
++Emit .TP for each flag entry to generate linkable anchors.
++* [#3500](https://github.com/BurntSushi/ripgrep/issues/3500):
++Clarify that the `-r/--replace` flag is not recursive search.
++* [#3323](https://github.com/BurntSushi/ripgrep/issues/3323):
++Remove `$` prompt symbols from README code blocks.
++* [#3448](https://github.com/BurntSushi/ripgrep/issues/3448):
++Update guide examples for a more recent release.
++
++Performance:
++
++* [#3597](https://github.com/BurntSushi/ripgrep/issues/3597), [#3594](https://github.com/BurntSushi/ripgrep/issues/3594):
++Skip path resolution when hyperlinks are disabled.
++* [#2832](https://github.com/BurntSushi/ripgrep/issues/2832):
++Honor custom line terminators in the regex engine.
+ 
+ 
+ 15.2.0 (2026-07-15)
+diff --git a/Cargo.lock b/Cargo.lock
+index c5b5b5ddf..1d0b148be 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -154,7 +154,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
+ 
+ [[package]]
+ name = "globset"
+-version = "0.4.21"
++version = "0.4.22"
+ dependencies = [
+  "aho-corasick",
+  "arbitrary",
+@@ -169,7 +169,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep"
+-version = "0.4.1"
++version = "0.4.2"
+ dependencies = [
+  "grep-cli",
+  "grep-matcher",
+@@ -183,7 +183,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep-cli"
+-version = "0.1.12"
++version = "0.1.13"
+ dependencies = [
+  "bstr",
+  "globset",
+@@ -195,7 +195,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep-matcher"
+-version = "0.1.9"
++version = "0.1.10"
+ dependencies = [
+  "memchr",
+  "regex",
+@@ -203,7 +203,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep-pcre2"
+-version = "0.1.10"
++version = "0.1.11"
+ dependencies = [
+  "grep-matcher",
+  "log",
+@@ -212,7 +212,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep-printer"
+-version = "0.3.1"
++version = "0.3.2"
+ dependencies = [
+  "bstr",
+  "grep-matcher",
+@@ -226,7 +226,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep-regex"
+-version = "0.1.14"
++version = "0.1.15"
+ dependencies = [
+  "bstr",
+  "grep-matcher",
+@@ -237,7 +237,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "grep-searcher"
+-version = "0.1.17"
++version = "0.1.18"
+ dependencies = [
+  "bstr",
+  "encoding_rs",
+@@ -252,7 +252,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "ignore"
+-version = "0.4.34"
++version = "0.4.35"
+ dependencies = [
+  "bstr",
+  "crossbeam-channel",
+@@ -404,7 +404,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+ 
+ [[package]]
+ name = "ripgrep"
+-version = "15.2.0"
++version = "16.0.0"
+ dependencies = [
+  "anyhow",
+  "bstr",
+@@ -550,9 +550,9 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+ 
+ [[package]]
+ name = "walkdir"
+-version = "2.5.0"
++version = "2.5.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b"
++checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
+ dependencies = [
+  "same-file",
+  "winapi-util",
+diff --git a/Cargo.toml b/Cargo.toml
+index 0661746aa..7be40e671 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "ripgrep"
+-version = "15.2.0"  #:version
++version = "16.0.0"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ ripgrep is a line-oriented search tool that recursively searches the current
+@@ -54,8 +54,8 @@ rust-version = "1.96"
+ [dependencies]
+ anyhow = "1.0.75"
+ bstr = "1.7.0"
+-grep = { version = "0.4.1", path = "crates/grep" }
+-ignore = { version = "0.4.29", path = "crates/ignore" }
++grep = { version = "0.4.2", path = "crates/grep" }
++ignore = { version = "0.4.35", path = "crates/ignore" }
+ lexopt = "0.3.0"
+ log = "0.4.5"
+ serde_json = "1.0.23"
+diff --git a/crates/cli/Cargo.toml b/crates/cli/Cargo.toml
+index 73bdb9c7b..5d8e1c06f 100644
+--- a/crates/cli/Cargo.toml
++++ b/crates/cli/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep-cli"
+-version = "0.1.12"  #:version
++version = "0.1.13"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ Utilities for search oriented command line applications.
+@@ -15,7 +15,7 @@ rust-version.workspace = true
+ 
+ [dependencies]
+ bstr = { version = "1.6.2", features = ["std"] }
+-globset = { version = "0.4.18", path = "../globset" }
++globset = { version = "0.4.22", path = "../globset" }
+ log = "0.4.20"
+ termcolor = "1.3.0"
+ 
+diff --git a/crates/core/flags/doc/template.rg.1 b/crates/core/flags/doc/template.rg.1
+index f29c9c5ef..061e50daa 100644
+--- a/crates/core/flags/doc/template.rg.1
++++ b/crates/core/flags/doc/template.rg.1
+@@ -1,4 +1,4 @@
+-.TH RG 1 2026-07-15 "!!VERSION!!" "User Commands"
++.TH RG 1 2026-11-22 "!!VERSION!!" "User Commands"
+ .
+ .
+ .SH NAME
+diff --git a/crates/globset/Cargo.toml b/crates/globset/Cargo.toml
+index e56119d17..bba96c068 100644
+--- a/crates/globset/Cargo.toml
++++ b/crates/globset/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "globset"
+-version = "0.4.21"  #:version
++version = "0.4.22"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ Cross platform single glob and glob set matching. Glob set matching is the
+diff --git a/crates/grep/Cargo.toml b/crates/grep/Cargo.toml
+index a058b7aa7..5f747f2a4 100644
+--- a/crates/grep/Cargo.toml
++++ b/crates/grep/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep"
+-version = "0.4.1"  #:version
++version = "0.4.2"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ Fast line oriented regex searching as a library.
+@@ -14,12 +14,12 @@ edition.workspace = true
+ rust-version.workspace = true
+ 
+ [dependencies]
+-grep-cli = { version = "0.1.12", path = "../cli" }
+-grep-matcher = { version = "0.1.8", path = "../matcher" }
+-grep-pcre2 = { version = "0.1.9", path = "../pcre2", optional = true }
+-grep-printer = { version = "0.3.1", path = "../printer" }
+-grep-regex = { version = "0.1.14", path = "../regex" }
+-grep-searcher = { version = "0.1.16", path = "../searcher" }
++grep-cli = { version = "0.1.13", path = "../cli" }
++grep-matcher = { version = "0.1.10", path = "../matcher" }
++grep-pcre2 = { version = "0.1.11", path = "../pcre2", optional = true }
++grep-printer = { version = "0.3.2", path = "../printer" }
++grep-regex = { version = "0.1.15", path = "../regex" }
++grep-searcher = { version = "0.1.18", path = "../searcher" }
+ 
+ [dev-dependencies]
+ termcolor = "1.0.4"
+diff --git a/crates/ignore/Cargo.toml b/crates/ignore/Cargo.toml
+index 51ad6de70..3785ddd7a 100644
+--- a/crates/ignore/Cargo.toml
++++ b/crates/ignore/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "ignore"
+-version = "0.4.34"  #:version
++version = "0.4.35"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ A fast library for efficiently matching ignore files such as `.gitignore`
+@@ -20,7 +20,7 @@ bench = false
+ 
+ [dependencies]
+ crossbeam-deque = "0.8.3"
+-globset = { version = "0.4.18", path = "../globset" }
++globset = { version = "0.4.22", path = "../globset" }
+ log = "0.4.20"
+ memchr = "2.6.3"
+ same-file = "1.0.6"
+diff --git a/crates/matcher/Cargo.toml b/crates/matcher/Cargo.toml
+index f657e196b..846bcffed 100644
+--- a/crates/matcher/Cargo.toml
++++ b/crates/matcher/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep-matcher"
+-version = "0.1.9"  #:version
++version = "0.1.10"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ A trait for regular expressions, with a focus on line oriented search.
+diff --git a/crates/pcre2/Cargo.toml b/crates/pcre2/Cargo.toml
+index a570e6a2c..893bd4bb8 100644
+--- a/crates/pcre2/Cargo.toml
++++ b/crates/pcre2/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep-pcre2"
+-version = "0.1.10"  #:version
++version = "0.1.11"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ Use PCRE2 with the 'grep' crate.
+@@ -14,6 +14,6 @@ edition.workspace = true
+ rust-version.workspace = true
+ 
+ [dependencies]
+-grep-matcher = { version = "0.1.8", path = "../matcher" }
++grep-matcher = { version = "0.1.10", path = "../matcher" }
+ log = "0.4.20"
+ pcre2 = "0.2.6"
+diff --git a/crates/printer/Cargo.toml b/crates/printer/Cargo.toml
+index e0e3ce5da..a7bd7c7c4 100644
+--- a/crates/printer/Cargo.toml
++++ b/crates/printer/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep-printer"
+-version = "0.3.1"  #:version
++version = "0.3.2"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ An implementation of the grep crate's Sink trait that provides standard
+@@ -20,15 +20,15 @@ serde = ["dep:serde", "dep:serde_json"]
+ 
+ [dependencies]
+ bstr = "1.6.2"
+-grep-matcher = { version = "0.1.8", path = "../matcher" }
+-grep-searcher = { version = "0.1.16", path = "../searcher" }
++grep-matcher = { version = "0.1.10", path = "../matcher" }
++grep-searcher = { version = "0.1.18", path = "../searcher" }
+ log = "0.4.5"
+ termcolor = "1.3.0"
+ serde = { version = "1.0.193", optional = true }
+ serde_json = { version = "1.0.107", optional = true }
+ 
+ [dev-dependencies]
+-grep-regex = { version = "0.1.14", path = "../regex" }
++grep-regex = { version = "0.1.15", path = "../regex" }
+ 
+ [package.metadata.docs.rs]
+ # We want to document all features.
+diff --git a/crates/regex/Cargo.toml b/crates/regex/Cargo.toml
+index d146ae809..b2d051f69 100644
+--- a/crates/regex/Cargo.toml
++++ b/crates/regex/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep-regex"
+-version = "0.1.14"  #:version
++version = "0.1.15"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ Use Rust's regex library with the 'grep' crate.
+@@ -15,7 +15,7 @@ rust-version.workspace = true
+ 
+ [dependencies]
+ bstr = "1.6.2"
+-grep-matcher = { version = "0.1.8", path = "../matcher" }
++grep-matcher = { version = "0.1.10", path = "../matcher" }
+ log = "0.4.20"
+ regex-automata = { version = "0.4.0" }
+ regex-syntax = "0.8.0"
+diff --git a/crates/searcher/Cargo.toml b/crates/searcher/Cargo.toml
+index 8292582ad..d37d8431e 100644
+--- a/crates/searcher/Cargo.toml
++++ b/crates/searcher/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "grep-searcher"
+-version = "0.1.17"  #:version
++version = "0.1.18"  #:version
+ authors = ["Andrew Gallant <jamslam@gmail.com>"]
+ description = """
+ Fast line oriented regex searching as a library.
+@@ -17,13 +17,13 @@ rust-version.workspace = true
+ bstr = { version = "1.6.2", default-features = false, features = ["std"] }
+ encoding_rs = "0.8.33"
+ encoding_rs_io = "0.1.7"
+-grep-matcher = { version = "0.1.8", path = "../matcher" }
++grep-matcher = { version = "0.1.10", path = "../matcher" }
+ log = "0.4.20"
+ memchr = "2.6.3"
+ memmap = { package = "memmap2", version = "0.9.0" }
+ 
+ [dev-dependencies]
+-grep-regex = { version = "0.1.14", path = "../regex" }
++grep-regex = { version = "0.1.15", path = "../regex" }
+ regex = "1.9.5"
+ 
+ [features]
