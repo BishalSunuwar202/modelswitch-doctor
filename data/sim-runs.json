@@ -22,5 +22,29 @@
         "copies": 6
       }
     }
+  },
+  {
+    "prefix": "sim1",
+    "count": 400,
+    "seed": 42,
+    "broken": false,
+    "startedAt": "2026-11-27T13:00:14.619Z",
+    "finishedAt": "2026-11-27T13:00:55.663Z",
+    "inExperiment": 400,
+    "defaultFlags": 0,
+    "arms": {
+      "opus": {
+        "identities": 184,
+        "exposures": 184,
+        "costEvents": 184,
+        "copies": 106
+      },
+      "haiku": {
+        "identities": 216,
+        "exposures": 216,
+        "costEvents": 216,
+        "copies": 108
+      }
+    }
   }
 ]
