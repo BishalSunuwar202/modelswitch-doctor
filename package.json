@@ -21,7 +21,8 @@
     "bank:run": "tsx src/bank/run.ts",
     "sim": "tsx src/sim/run.ts",
     "check:app": "tsx src/checks/app.ts",
-    "test": "tsx --test src/**/*.test.ts"
+    "test": "tsx --test src/**/*.test.ts",
+    "doctor": "tsx src/doctor/cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

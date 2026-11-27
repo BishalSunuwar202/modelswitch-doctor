@@ -1,0 +1,17 @@
+Verdict: BROKEN
+
+**What was tested:** This run repeats the Opus vs Haiku test for writing pull request descriptions, with control as the current model and "haiku" as the cheaper variant. The hypothesis says it was run with a deliberate exposure-logging bug that drops 30% of Haiku exposures, to check that a sample-ratio mismatch gets caught.
+
+**What the data shows:** The problem in the data is different from the one the hypothesis describes. 196 of 339 exposures (57.8%) were logged under the variant key "opus", which isn't a valid arm. Only "control" and "haiku" are configured. That leaves 142 exposures for "haiku" and 1 for "control". So the control arm's traffic appears to have been logged under the wrong key, which is a different issue from dropped Haiku exposures.
+
+**Result:** No copy rates, difference, interval or cost change can be reported. The metrics aren't computed, and Flagsmith's own inference is null for every metric.
+
+**How sure we are:** Not at all. With the control arm effectively empty, nothing can be compared against the -3 point margin.
+
+**Caveats:**
+- The SRM test was skipped because unknown variant keys mean the known arms are missing part of the traffic. The intended sample-ratio mismatch check never ran.
+- This is a simulation. Users are simulated, and each copy is drawn from a probability set by an AI judge's score of the description. Even a valid result would reflect the judge's preference, not real developers.
+
+**Recommendation:** Fix the exposure logging so the control arm logs under "control" instead of "opus", then rerun the experiment.
+
+claude-opus-5-5: 1242 in, 537 out, $0.0157
