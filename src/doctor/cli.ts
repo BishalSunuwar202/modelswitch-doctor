@@ -3,14 +3,15 @@
 import { FlagsmithAdmin } from "../shared/flagsmith-admin.js";
 import { parseDoctorArgs, UsageError, USAGE, type DoctorArgs } from "./args.js";
 import { formatReport } from "./format.js";
-import { loadSnapshot } from "./snapshot.js";
+import { loadSnapshot, readSavedSnapshot } from "./snapshot.js";
 import { buildReport, type Report } from "./verdict.js";
 
 const log = (line: string) => console.error(line);
 
 async function report(args: DoctorArgs, admin: FlagsmithAdmin): Promise<Report> {
   const snapshot = await loadSnapshot(admin, args.env, args.id, { refresh: args.refresh, log });
-  return buildReport(snapshot);
+  const saved = snapshot.experiment.experiment_rollout ? undefined : await readSavedSnapshot(args.env, args.id, log);
+  return buildReport(snapshot, saved);
 }
 
 async function main(argv: string[]): Promise<number> {

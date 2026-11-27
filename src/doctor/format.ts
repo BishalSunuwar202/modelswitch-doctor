@@ -14,7 +14,8 @@ export function formatReport(r: Report): string {
   const unknown = new Set(r.unknownKeys.map((u) => u.key));
   const keys = [...arms, ...r.unknownKeys.map((u) => u.key)];
   const counts = keys.map((k) => `${k} ${r.exposures.byKey[k] ?? 0}${unknown.has(k) ? " (unknown key)" : ""}`).join(", ");
-  const plan = r.plannedSplit ? ` (planned ${arms.map((a) => r.plannedSplit![a]).join("/")})` : "";
+  const fromSnapshot = r.plannedSplitSource === "snapshot" ? ` from snapshot taken ${r.plannedSplitTakenAt ?? "earlier"}` : "";
+  const plan = r.plannedSplit ? ` (planned ${arms.map((a) => r.plannedSplit![a]).join("/")}${fromSnapshot})` : "";
   let srm: string;
   if (r.unknownKeys.length > 0) srm = "SRM not tested (unknown keys)";
   else if (r.srm) srm = `SRM χ² p = ${r.srm.pValue < 0.001 ? r.srm.pValue.toExponential(1) : r.srm.pValue.toFixed(3)}`;

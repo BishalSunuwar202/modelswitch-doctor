@@ -32,6 +32,7 @@ interface Metric {
 }
 export interface Snapshot {
   env?: string;
+  takenAt?: string;
   experiment: {
     id: number;
     name: string;
@@ -66,6 +67,8 @@ export interface Report {
   arms: { control: string; variants: string[] };
   exposures: { byKey: Record<string, number>; total: number };
   plannedSplit: Record<string, number> | null; // percent per known arm; null once the rollout is removed
+  plannedSplitSource: "experiment" | "snapshot" | null;
+  plannedSplitTakenAt: string | null; // when the snapshot the split came from was taken
   unknownKeys: { key: string; count: number; share: number }[];
   flagsmithInferenceNull: boolean;
   srm: { statistic: number; df: number; pValue: number; flagsmithPValue: number | null; threshold: number } | null;
@@ -108,15 +111,31 @@ function sumPoints(points: Point[] | undefined): Record<string, number> {
   return out;
 }
 
-export function buildReport(s: Snapshot): Report {
+// `saved` is an earlier snapshot of the same experiment (data/snapshots/), used only for the planned
+// split when Flagsmith has already removed the rollout from the live detail.
+export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   const exp = s.experiment;
   const payload = s.results.results.payload;
   const options = exp.feature.multivariate_options.map((o) => ({ id: o.id, key: o.key }));
   const variants = options.map((o) => o.key);
   const known = new Set([CONTROL_KEY, ...variants]);
 
-  // Planned split: each option's allocation, control gets the rest. Unknown after completion.
-  const rollout = exp.experiment_rollout;
+  // Planned split: each option's allocation, control gets the rest. Unknown after completion
+  // unless a saved snapshot of this experiment still has it.
+  let rollout = exp.experiment_rollout;
+  let plannedSplitSource: Report["plannedSplitSource"] = rollout ? "experiment" : null;
+  let plannedSplitTakenAt: string | null = null;
+  let snapshotIgnored: string | null = null;
+  if (!rollout && saved) {
+    if (saved.experiment.id !== exp.id) snapshotIgnored = `saved snapshot is for experiment ${saved.experiment.id}`;
+    else if (saved.experiment.feature.id !== exp.feature.id) snapshotIgnored = `saved snapshot is for feature ${saved.experiment.feature.id}`;
+    else if (!saved.experiment.experiment_rollout) snapshotIgnored = "saved snapshot has no rollout either";
+    else {
+      rollout = saved.experiment.experiment_rollout;
+      plannedSplitSource = "snapshot";
+      plannedSplitTakenAt = saved.takenAt ?? null;
+    }
+  }
   let plannedSplit: Record<string, number> | null = null;
   if (rollout) {
     const split: Record<string, number> = { [CONTROL_KEY]: 100 };
@@ -159,7 +178,11 @@ export function buildReport(s: Snapshot): Report {
     ? { statistic: gof.statistic, df: gof.df, pValue: gof.pValue, flagsmithPValue: payload.srm_p_value ?? null, threshold: SRM_ALPHA }
     : null;
   let srmSkipped: string | null = null;
-  if (!plannedSplit) srmSkipped = "planned split unknown: Flagsmith removes the rollout when an experiment completes";
+  if (!plannedSplit) {
+    srmSkipped =
+      "planned split unknown: Flagsmith removes the rollout when an experiment completes" +
+      (snapshotIgnored ? `, and the ${snapshotIgnored}` : "");
+  }
   else if (!gof) srmSkipped = "fewer than two arms planned above 0%";
 
   // Metrics: primary is the one that must not drop; cost is the mean metric.
@@ -229,6 +252,8 @@ export function buildReport(s: Snapshot): Report {
     arms: { control: CONTROL_KEY, variants },
     exposures: { byKey, total },
     plannedSplit,
+    plannedSplitSource,
+    plannedSplitTakenAt,
     unknownKeys,
     flagsmithInferenceNull,
     srm,

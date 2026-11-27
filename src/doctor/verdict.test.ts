@@ -109,6 +109,49 @@ test("completed experiment (rollout removed): SRM is skipped with a note, not gu
   assert.equal(r.verdict, "KEEP_CONTROL");
 });
 
+function completed(): Snapshot {
+  const s = load(1412) as any;
+  s.experiment.status = "completed";
+  s.experiment.experiment_rollout = null;
+  return s;
+}
+
+test("completed experiment + matching saved snapshot: SRM uses the snapshot's split", () => {
+  const r = buildReport(completed(), load(1412));
+  assert.deepEqual(r.plannedSplit, { control: 50, haiku: 50 });
+  assert.equal(r.plannedSplitSource, "snapshot");
+  assert.equal(r.plannedSplitTakenAt, "2026-11-27T13:25:48.092Z");
+  close(r.srm?.pValue, 0.1096, 1e-4, "srm p");
+});
+
+test("live rollout wins over a snapshot", () => {
+  const snap = load(1412) as any;
+  snap.experiment.experiment_rollout.multivariate_feature_state_values[0].percentage_allocation = 10;
+  const r = buildReport(load(1412), snap);
+  assert.equal(r.plannedSplitSource, "experiment");
+  assert.deepEqual(r.plannedSplit, { control: 50, haiku: 50 });
+});
+
+test("snapshot for a different experiment is ignored, with the reason", () => {
+  const r = buildReport(completed(), load(1434));
+  assert.equal(r.plannedSplit, null);
+  assert.equal(r.srm, null);
+  assert.match(r.srmSkipped ?? "", /experiment 1434/);
+});
+
+test("snapshot for a different feature is ignored", () => {
+  const snap = load(1412) as any;
+  snap.experiment.feature.id = 1;
+  const r = buildReport(completed(), snap);
+  assert.equal(r.srm, null);
+  assert.match(r.srmSkipped ?? "", /feature/);
+});
+
+test("snapshot that also has no rollout is ignored", () => {
+  const r = buildReport(completed(), completed());
+  assert.equal(r.srm, null);
+});
+
 test("completed experiment: unknown keys still break it", () => {
   const s = load(1434) as any;
   s.experiment.experiment_rollout = null;
