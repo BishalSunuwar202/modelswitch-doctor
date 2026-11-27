@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "check:claude": "tsx src/checks/claude.ts",
     "check:flagsmith": "tsx src/checks/flagsmith.ts",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "git config core.hooksPath .githooks",
+    "check:generate": "tsx src/checks/generate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
