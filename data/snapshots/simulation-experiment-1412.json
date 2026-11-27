@@ -1,0 +1,179 @@
+{
+  "env": "simulation",
+  "takenAt": "2026-11-27T13:25:48.092Z",
+  "experiment": {
+    "id": 1412,
+    "feature": {
+      "id": 307119,
+      "name": "pr_model",
+      "type": "MULTIVARIATE",
+      "initial_value": "opus",
+      "multivariate_options": [
+        {
+          "id": 38192,
+          "uuid": "da2785a9-9e90-4654-8964-c61389de321b",
+          "type": "unicode",
+          "integer_value": null,
+          "string_value": "haiku",
+          "boolean_value": null,
+          "default_percentage_allocation": 0,
+          "key": "haiku"
+        }
+      ]
+    },
+    "name": "PR model: Opus vs Haiku",
+    "hypothesis": "Switching PR descriptions from Claude Opus 5.5 to Haiku 5.5 will cut cost per generation by over 90% without lowering the copy rate by more than 3 percentage points, measured over the experiment period.",
+    "status": "running",
+    "metrics": [
+      {
+        "id": 1722,
+        "metric": 1469,
+        "metric_name": "Copy rate",
+        "aggregation": "occurrence",
+        "direction": "up",
+        "expected_direction": "not_decrease",
+        "created_at": "2026-11-27T11:54:15.381577Z"
+      },
+      {
+        "id": 1755,
+        "metric": 1470,
+        "metric_name": "Cost per generation",
+        "aggregation": "mean",
+        "direction": "down",
+        "expected_direction": "decrease",
+        "created_at": "2026-11-27T13:20:28.010860Z"
+      }
+    ],
+    "experiment_rollout": {
+      "enabled": true,
+      "rollout_percentage": 100,
+      "feature_state_value": {
+        "type": "string",
+        "value": "opus"
+      },
+      "multivariate_feature_state_values": [
+        {
+          "multivariate_feature_option": 38192,
+          "percentage_allocation": 50
+        }
+      ],
+      "audience": {
+        "match": "any",
+        "segments": []
+      }
+    },
+    "created_at": "2026-11-27T11:54:15.378299Z",
+    "updated_at": "2026-11-27T11:54:16.951246Z",
+    "started_at": "2026-11-27T11:54:16.946614Z",
+    "ended_at": null,
+    "rollout_decision": null,
+    "rollout_variant": null
+  },
+  "exposures": {
+    "exposures": {
+      "as_of": "2026-11-27T13:25:27.333475Z",
+      "last_error_at": null,
+      "refresh_requested_at": "2026-11-27T13:25:27.187927Z",
+      "payload": {
+        "timeseries": {
+          "points": [
+            {
+              "bucket": "2026-11-27T13:00:00+00:00",
+              "new_identities": {
+                "haiku": 216,
+                "control": 184
+              }
+            }
+          ],
+          "granularity": "hour"
+        },
+        "excluded_identities": 0
+      },
+      "is_final": false
+    }
+  },
+  "results": {
+    "results": {
+      "as_of": "2026-11-27T13:25:28.105037Z",
+      "last_error_at": null,
+      "refresh_requested_at": "2026-11-27T13:25:28.051238Z",
+      "payload": {
+        "metrics": [
+          {
+            "variants": {
+              "haiku": {
+                "n": 216,
+                "sum": 108,
+                "sum_squares": 108
+              },
+              "control": {
+                "n": 184,
+                "sum": 106,
+                "sum_squares": 106
+              }
+            },
+            "inference": {
+              "haiku": {
+                "lift": -0.1320754716981132,
+                "ci_low": -0.2904898483106738,
+                "ci_high": 0.02633890491444743,
+                "chance_to_win": 0.05112009702005921
+              }
+            },
+            "metric_id": 1469,
+            "conversions_timeseries": {
+              "points": [
+                {
+                  "bucket": "2026-11-27T13:00:00+00:00",
+                  "converted_identities": {
+                    "haiku": 108,
+                    "control": 106
+                  }
+                }
+              ],
+              "granularity": "hour"
+            }
+          },
+          {
+            "variants": {
+              "haiku": {
+                "n": 216,
+                "sum": 0.11154689999999996,
+                "sum_squares": 0.00007331568001000006
+              },
+              "control": {
+                "n": 184,
+                "sum": 3.518499999999997,
+                "sum_squares": 0.08220237899200002
+              }
+            },
+            "inference": {
+              "haiku": {
+                "lift": -0.9729937662829804,
+                "ci_low": -0.9756298932926091,
+                "ci_high": -0.9703576392733517,
+                "chance_to_win": 1
+              }
+            },
+            "metric_id": 1470,
+            "conversions_timeseries": null
+          }
+        ],
+        "srm_p_value": null,
+        "exposures_timeseries": {
+          "points": [
+            {
+              "bucket": "2026-11-27T13:00:00+00:00",
+              "new_identities": {
+                "haiku": 216,
+                "control": 184
+              }
+            }
+          ],
+          "granularity": "hour"
+        }
+      },
+      "is_final": false
+    }
+  }
+}
