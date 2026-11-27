@@ -46,5 +46,29 @@
         "copies": 108
       }
     }
+  },
+  {
+    "prefix": "broken1",
+    "count": 400,
+    "seed": 43,
+    "broken": true,
+    "startedAt": "2026-11-27T13:26:37.699Z",
+    "finishedAt": "2026-11-27T13:27:18.854Z",
+    "inExperiment": 400,
+    "defaultFlags": 0,
+    "arms": {
+      "opus": {
+        "identities": 196,
+        "exposures": 196,
+        "costEvents": 196,
+        "copies": 110
+      },
+      "haiku": {
+        "identities": 204,
+        "exposures": 142,
+        "costEvents": 204,
+        "copies": 94
+      }
+    }
   }
 ]
