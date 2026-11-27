@@ -15,7 +15,11 @@
     "check:claude": "tsx src/checks/claude.ts",
     "check:flagsmith": "tsx src/checks/flagsmith.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "check:generate": "tsx src/checks/generate.ts"
+    "check:generate": "tsx src/checks/generate.ts",
+    "bank:collect": "tsx src/bank/collect.ts",
+    "bank:run": "tsx src/bank/run.ts",
+    "sim": "tsx src/sim/run.ts",
+    "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
