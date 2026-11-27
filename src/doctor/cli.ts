@@ -1,6 +1,8 @@
 // Experiment Doctor: npm run doctor -- <check|explain|rollout> <experimentId> [options]
 // Exit codes: 0 = ran (for check, the verdict is data, never an exit code), 1 = refused or failed, 2 = usage.
+import Anthropic from "@anthropic-ai/sdk";
 import { FlagsmithAdmin } from "../shared/flagsmith-admin.js";
+import { explain, explainRequest } from "./explain.js";
 import { parseDoctorArgs, UsageError, USAGE, type DoctorArgs } from "./args.js";
 import { formatReport } from "./format.js";
 import { loadSnapshot, readSavedSnapshot } from "./snapshot.js";
@@ -33,7 +35,18 @@ async function main(argv: string[]): Promise<number> {
       console.log(args.json ? JSON.stringify(r, null, 2) : formatReport(r));
       return 0;
     }
-    case "explain":
+    case "explain": {
+      const r = await report(args, admin);
+      if (args.json) {
+        // Free preview: exactly what would be sent, no Claude call.
+        console.log(explainRequest(r).messages[0]!.content);
+        return 0;
+      }
+      const e = await explain(new Anthropic(), r);
+      console.log(e.text);
+      console.error(`\n${e.model}: ${e.inputTokens} in, ${e.outputTokens} out, $${e.usd.toFixed(4)}`);
+      return e.ok ? 0 : 1;
+    }
     case "rollout":
       console.error(`${args.command} is not built yet.`);
       return 1;
