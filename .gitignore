@@ -1,0 +1,10 @@
+node_modules/
+dist/
+
+# Secrets: the repo is public, so keys must never be committed
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
