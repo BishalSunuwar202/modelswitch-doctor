@@ -1,21 +1,19 @@
 // H1 check: evaluate the pr_model flag for one identity and send one test event.
-// Run: npm run check:flagsmith -- [identity] [--sim]
-//   --sim uses the Simulation environment's key instead of Production's.
+// Run: npm run check:flagsmith -- [identity] [--sim | --dev]
+//   Default is Production; --sim uses Simulation's key, --dev uses Development's.
 import { Flag } from "@flagsmith/nodejs";
-import { requireEnv } from "../shared/env.js";
-import { createFlagsmith, PR_MODEL_FLAG } from "../shared/flagsmith.js";
+import { createFlagsmith, flagsmithServerKey, type FlagsmithEnv, PR_MODEL_FLAG } from "../shared/flagsmith.js";
 
 const args = process.argv.slice(2);
-const useSim = args.includes("--sim");
+const env: FlagsmithEnv = args.includes("--sim") ? "simulation" : args.includes("--dev") ? "development" : "production";
 const identity = args.find((arg) => !arg.startsWith("--")) ?? "setup_check_user";
 
-const keyName = useSim ? "FLAGSMITH_SIM_SERVER_KEY" : "FLAGSMITH_SERVER_KEY";
-const flagsmith = createFlagsmith(requireEnv(keyName));
+const flagsmith = createFlagsmith(flagsmithServerKey(env));
 
 try {
   const flag = await flagsmith.getExperimentFlag(PR_MODEL_FLAG, identity);
 
-  console.log(`Environment: ${useSim ? "Simulation" : "Production"}`);
+  console.log(`Environment: ${env}`);
   console.log(`Identity:    ${identity}`);
   console.log(`Flag found:  ${!flag.isDefault}`);
   console.log(`Value:       ${String(flag.value)}`);
