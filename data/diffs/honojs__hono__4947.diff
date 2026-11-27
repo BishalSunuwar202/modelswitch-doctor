@@ -1,0 +1,53 @@
+diff --git a/src/jsx/base.test.tsx b/src/jsx/base.test.tsx
+index 7ec3ee6527..5f4c1ecbc6 100644
+--- a/src/jsx/base.test.tsx
++++ b/src/jsx/base.test.tsx
+@@ -1,6 +1,6 @@
+ /** @jsxImportSource ./ */
+ 
+-import type { JSXNode } from './base'
++import type { Child, JSXNode } from './base'
+ // eslint-disable-next-line @typescript-eslint/no-unused-vars
+ import { cloneElement, jsx, Fragment } from './base'
+ 
+@@ -43,4 +43,10 @@ describe('createElement', () => {
+     expect(element.type).toBe('svg')
+     expect(element.ref).toBe(ref)
+   })
++
++  it('should accept a Child-typed value as a child', () => {
++    const child: Child = <span>inner</span>
++    const element = jsx('div', null, child) as unknown as JSXNode
++    expect(element.toString()).toBe('<div><span>inner</span></div>')
++  })
+ })
+diff --git a/src/jsx/base.ts b/src/jsx/base.ts
+index b7afb1dd58..9b9cb6d657 100644
+--- a/src/jsx/base.ts
++++ b/src/jsx/base.ts
+@@ -302,11 +302,7 @@ export class JSXFragmentNode extends JSXNode {
+   }
+ }
+ 
+-export const jsx = (
+-  tag: string | Function,
+-  props: Props | null,
+-  ...children: (string | number | HtmlEscapedString)[]
+-): JSXNode => {
++export const jsx = (tag: string | Function, props: Props | null, ...children: Child[]): JSXNode => {
+   props ??= {}
+   if (children.length) {
+     props.children = children.length === 1 ? children[0] : children
+@@ -321,11 +317,7 @@ export const jsx = (
+ }
+ 
+ let initDomRenderer = false
+-export const jsxFn = (
+-  tag: string | Function,
+-  props: Props,
+-  children: (string | number | HtmlEscapedString)[]
+-): JSXNode => {
++export const jsxFn = (tag: string | Function, props: Props, children: Child[]): JSXNode => {
+   if (!initDomRenderer) {
+     for (const k in domRenderers) {
+       // eslint-disable-next-line @typescript-eslint/no-explicit-any

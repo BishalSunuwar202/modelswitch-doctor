@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 70f09a0b09..025206002c 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -57,6 +57,8 @@ jobs:
+           node-version-file: '.tool-versions'
+       - run: pnpm run check
+       - run: pnpm run editorconfig-checker -format github-actions
++        env:
++          GITHUB_TOKEN: ${{ github.token }}
+       - run: pnpm run build
+       - run: pnpm run test
+       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

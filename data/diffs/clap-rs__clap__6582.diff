@@ -1,0 +1,17 @@
+diff --git a/clap_mangen/README.md b/clap_mangen/README.md
+index aa24a5f4e6a..f92659027e8 100644
+--- a/clap_mangen/README.md
++++ b/clap_mangen/README.md
+@@ -39,11 +39,7 @@ fn main() -> std::io::Result<()> {
+         .arg(clap::arg!(-n --name <NAME>))
+         .arg(clap::arg!(-c --count <NUM>));
+ 
+-    let man = clap_mangen::Man::new(cmd);
+-    let mut buffer: Vec<u8> = Default::default();
+-    man.render(&mut buffer)?;
+-
+-    std::fs::write(out_dir.join("mybin.1"), buffer)?;
++    clap_mangen::generate_to(cmd, out_dir)?;
+ 
+     Ok(())
+ }

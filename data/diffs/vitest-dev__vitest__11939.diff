@@ -1,0 +1,285 @@
+diff --git a/packages/vitest/rollup.config.js b/packages/vitest/rollup.config.js
+index 292ac38950ca..154446eb6730 100644
+--- a/packages/vitest/rollup.config.js
++++ b/packages/vitest/rollup.config.js
+@@ -38,6 +38,7 @@ const entries = {
+   'workers/threads': 'src/runtime/workers/threads.ts',
+   'workers/vmThreads': 'src/runtime/workers/vmThreads.ts',
+   'workers/vmForks': 'src/runtime/workers/vmForks.ts',
++  'workers/watchdog': 'src/runtime/workers/watchdog.ts',
+ 
+   'workers/runVmTests': 'src/runtime/runVmTests.ts',
+ }
+diff --git a/packages/vitest/src/node/pools/pool.ts b/packages/vitest/src/node/pools/pool.ts
+index dd14bd48f0c9..209a5cfcfb12 100644
+--- a/packages/vitest/src/node/pools/pool.ts
++++ b/packages/vitest/src/node/pools/pool.ts
+@@ -4,6 +4,7 @@ import type { Logger } from '../logger'
+ import type { StateManager } from '../state'
+ import type { PoolOptions, PoolTask, WorkerResponse } from './types'
+ import { PoolRunner } from './poolRunner'
++import { stopWatchdog } from './watchdog'
+ import { ForksPoolWorker } from './workers/forksWorker'
+ import { ThreadsPoolWorker } from './workers/threadsWorker'
+ import { TypecheckPoolWorker } from './workers/typecheckWorker'
+@@ -240,6 +241,7 @@ export class Pool {
+ 
+   async close(): Promise<void> {
+     await this.cancel()
++    stopWatchdog()
+   }
+ 
+   private getPoolRunner(task: PoolTask, method: 'run' | 'collect'): PoolRunner {
+diff --git a/packages/vitest/src/node/pools/watchdog.ts b/packages/vitest/src/node/pools/watchdog.ts
+new file mode 100644
+index 000000000000..6e94e878b4b8
+--- /dev/null
++++ b/packages/vitest/src/node/pools/watchdog.ts
+@@ -0,0 +1,60 @@
++import type { ChildProcess } from 'node:child_process'
++import { fork } from 'node:child_process'
++import { resolve } from 'node:path'
++
++export type WatchdogMessage = { type: 'watch'; pid: number } | { type: 'unwatch'; pid: number }
++
++let watchdog: ChildProcess | undefined
++const watched = new Set<number>()
++
++export function watchProcess(child: ChildProcess, distPath: string): void {
++  const pid = child.pid
++  if (pid == null) {
++    return
++  }
++
++  watchdog ??= startWatchdog(distPath)
++  watched.add(pid)
++  send({ type: 'watch', pid })
++
++  child.once('exit', () => {
++    watched.delete(pid)
++    send({ type: 'unwatch', pid })
++  })
++}
++
++export function stopWatchdog(): void {
++  if (watchdog && watched.size === 0) {
++    watchdog.disconnect()
++    watchdog = undefined
++  }
++}
++
++function send(message: WatchdogMessage) {
++  if (watchdog?.connected) {
++    watchdog.send(message)
++  }
++}
++
++function startWatchdog(distPath: string): ChildProcess {
++  /** Loads {@link file://./../../runtime/workers/watchdog.ts} */
++  const child = fork(resolve(distPath, 'workers/watchdog.js'), [], {
++    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
++    execArgv: [],
++    env: { ...process.env, NODE_OPTIONS: undefined },
++  })
++
++  // must never keep the main process alive
++  child.unref()
++  child.channel?.unref()
++
++  // losing the watchdog only loses the cleanup, the test run is not affected
++  child.on('error', () => {})
++  child.once('exit', () => {
++    if (watchdog === child) {
++      watchdog = undefined
++    }
++  })
++
++  return child
++}
+diff --git a/packages/vitest/src/node/pools/workers/forksWorker.ts b/packages/vitest/src/node/pools/workers/forksWorker.ts
+index f1938247eb9e..31b9d1491c18 100644
+--- a/packages/vitest/src/node/pools/workers/forksWorker.ts
++++ b/packages/vitest/src/node/pools/workers/forksWorker.ts
+@@ -4,6 +4,7 @@ import type { PoolOptions, PoolWorker, WorkerRequest } from '../types'
+ import { fork } from 'node:child_process'
+ import { EventEmitter } from 'node:events'
+ import { resolve } from 'node:path'
++import { watchProcess } from '../watchdog'
+ import { streamFlushed } from './utils'
+ 
+ const SIGKILL_TIMEOUT = 500 /** jest does 500ms by default, let's follow it */
+@@ -19,6 +20,7 @@ export class ForksPoolWorker implements PoolWorker {
+   protected readonly entrypoint: string
+   protected execArgv: string[]
+   protected env: Partial<NodeJS.ProcessEnv>
++  private distPath: string
+ 
+   private _fork?: ChildProcess
+   private stdout: NodeJS.WriteStream | Writable
+@@ -32,6 +34,7 @@ export class ForksPoolWorker implements PoolWorker {
+     this.env = options.env
+     this.stdout = options.project.vitest.logger.outputStream
+     this.stderr = options.project.vitest.logger.errorStream
++    this.distPath = options.distPath
+ 
+     /** Loads {@link file://./../../../runtime/workers/forks.ts} */
+     this.entrypoint = resolve(options.distPath, 'workers/forks.js')
+@@ -66,6 +69,7 @@ export class ForksPoolWorker implements PoolWorker {
+     })
+ 
+     this._fork.on('error', this.emitError)
++    watchProcess(this._fork, this.distPath)
+ 
+     // `end: false`: the logger streams are shared by every worker, so one
+     // ending worker stream must not end them for everyone else
+diff --git a/packages/vitest/src/runtime/workers/watchdog.ts b/packages/vitest/src/runtime/workers/watchdog.ts
+new file mode 100644
+index 000000000000..4794102a25f0
+--- /dev/null
++++ b/packages/vitest/src/runtime/workers/watchdog.ts
+@@ -0,0 +1,29 @@
++import type { WatchdogMessage } from '../../node/pools/watchdog'
++
++process.title = 'vitest-watchdog'
++
++const pids = new Set<number>()
++
++// Ctrl+C and closing the terminal signal the whole process group, but the
++// watchdog must outlive the main process to clean up after it
++for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
++  process.on(signal, () => {})
++}
++
++process.on('message', (message: WatchdogMessage) => {
++  if (message.type === 'watch') {
++    pids.add(message.pid)
++  } else if (message.type === 'unwatch') {
++    pids.delete(message.pid)
++  }
++})
++
++// Workers blocked on synchronous code cannot notice the main process dying
++process.on('disconnect', () => {
++  for (const pid of pids) {
++    try {
++      process.kill(pid, 'SIGKILL')
++    } catch {}
++  }
++  process.exit()
++})
+diff --git a/test/e2e/test/pool-worker-exit.test.ts b/test/e2e/test/pool-worker-exit.test.ts
+index 0e14a874b62e..d560f12ac096 100644
+--- a/test/e2e/test/pool-worker-exit.test.ts
++++ b/test/e2e/test/pool-worker-exit.test.ts
+@@ -1,6 +1,6 @@
+ import type { TestRunEndReason } from 'vitest/node'
+ import { spawn } from 'node:child_process'
+-import { existsSync, readFileSync } from 'node:fs'
++import { readFileSync } from 'node:fs'
+ import { sep } from 'node:path'
+ import { resolve } from 'pathe'
+ import { expect, onTestFinished, test } from 'vitest'
+@@ -229,28 +229,57 @@ test('run with a queued module after worker death is reported as failed', async
+ })
+ 
+ test('forks worker exits when the main process dies', async () => {
+-  const fs = useTmpFS({
+-    'idle.test.ts': `
+-      import { writeFileSync } from 'node:fs'
+-      import { test } from 'vitest'
++  const workerPid = await killMainProcessDuringTest(
++    'forks',
++    `
++      setInterval(() => {}, 1_000)
++
++      console.log(\`worker-pid:\${process.pid}\`)
++      await new Promise(() => {})
++    `,
++  )
+ 
+-      test('idle', async () => {
+-        // keeps the event loop alive like an open server would
+-        setInterval(() => {}, 1_000)
++  await expect.poll(() => isAlive(workerPid), { timeout: 5_000 }).toBe(false)
++})
+ 
+-        // let the throttled task updates reach main process first
+-        await new Promise((resolve) => setTimeout(resolve, 500))
++test.for(['forks', 'vmForks'])(
++  '%s worker blocked by synchronous code is killed when the main process dies',
++  async (pool) => {
++    const workerPid = await killMainProcessDuringTest(
++      pool,
++      `
++        console.log(\`worker-pid:\${process.pid}\`)
+ 
+-        writeFileSync('./worker.pid', String(process.pid))
+-        await new Promise(() => {})
++        await new Promise((resolve) => setImmediate(resolve))
++        while (true) {}
++      `,
++    )
++
++    await expect.poll(() => isAlive(workerPid), { timeout: 5_000 }).toBe(false)
++  },
++)
++
++async function killMainProcessDuringTest(pool: string, testBody: string) {
++  const fs = useTmpFS({
++    'basic.test.ts': `
++      import { test } from 'vitest'
++
++      test('basic', async () => {
++        ${testBody}
+       })
+     `,
+   })
+ 
+   const main = spawn(
+     process.execPath,
+-    [resolve('node_modules/vitest/vitest.mjs'), '--run', '--pool=forks', '--testTimeout=0'],
+-    { cwd: fs.root, stdio: 'ignore' },
++    [
++      resolve('node_modules/vitest/vitest.mjs'),
++      '--run',
++      `--pool=${pool}`,
++      '--testTimeout=0',
++      '--reporter=default',
++    ],
++    { cwd: fs.root, stdio: ['ignore', 'pipe', 'ignore'] },
+   )
+   const mainExit = new Promise((resolve) => main.once('exit', resolve))
+ 
+@@ -265,15 +294,28 @@ test('forks worker exits when the main process dies', async () => {
+     await mainExit
+   })
+ 
+-  await expect.poll(() => existsSync(fs.resolveFile('worker.pid')), { timeout: 10_000 }).toBe(true)
+-  workerPid = Number(fs.readFile('worker.pid'))
++  workerPid = await new Promise<number>((resolve, reject) => {
++    let stdout = ''
++
++    main.stdout.on('data', (chunk) => {
++      stdout += chunk
++
++      const pid = stdout.match(/worker-pid:(\d+)/)?.[1]
++
++      if (pid) {
++        resolve(Number(pid))
++      }
++    })
++
++    main.once('exit', () => reject(new Error(`Vitest exited before the test started:\n${stdout}`)))
++  })
+   expect(isAlive(workerPid)).toBe(true)
+ 
+   main.kill('SIGKILL')
+   await mainExit
+ 
+-  await expect.poll(() => isAlive(workerPid!), { timeout: 5_000 }).toBe(false)
+-})
++  return workerPid
++}
+ 
+ function isAlive(pid: number) {
+   try {

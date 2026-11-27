@@ -1,0 +1,13 @@
+diff --git a/clap_derive/src/derives/args.rs b/clap_derive/src/derives/args.rs
+index 0c64c2e2517..3ecce49a6e6 100644
+--- a/clap_derive/src/derives/args.rs
++++ b/clap_derive/src/derives/args.rs
+@@ -237,7 +237,7 @@ pub(crate) fn gen_augment(
+                 let next_display_order = item.next_display_order();
+                 let flatten_group_assert = if matches!(**ty, Ty::Option) {
+                     quote_spanned! { kind.span()=>
+-                        <#inner_type as clap::Args>::group_id().expect("cannot `#[flatten]` an `Option<Args>` with `#[group(skip)]`");
++                        let _ = <#inner_type as clap::Args>::group_id().expect("cannot `#[flatten]` an `Option<Args>` with `#[group(skip)]`");
+                     }
+                 } else {
+                     quote! {}

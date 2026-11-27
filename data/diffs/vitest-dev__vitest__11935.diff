@@ -1,0 +1,49 @@
+diff --git a/packages/vitest/src/node/projects/globProjectFiles.ts b/packages/vitest/src/node/projects/globProjectFiles.ts
+index ce2699f3f66a..abfdbdc8d7ed 100644
+--- a/packages/vitest/src/node/projects/globProjectFiles.ts
++++ b/packages/vitest/src/node/projects/globProjectFiles.ts
+@@ -71,19 +71,23 @@ export function filterTestFiles(testFiles: string[], filters: string[], dir: str
+   if (process.platform === 'win32') {
+     filters = filters.map((f) => slash(f))
+   }
++  const patterns = filters.map((f) => {
++    const relativePath = f.endsWith('/') ? join(relative(dir, f), '/') : relative(dir, f)
++    return {
++      filter: f,
++      isAbsolute: isAbsolute(f),
++      lowerCase: f.toLocaleLowerCase(),
++      relativeLowerCase: relativePath.toLocaleLowerCase(),
++    }
++  })
+   return testFiles.filter((t) => {
+     const testFile = relative(dir, t).toLocaleLowerCase()
+-    return filters.some((f) => {
++    return patterns.some((p) => {
+       // if filter is a full file path, we should include it if it's in the same folder
+-      if (isAbsolute(f) && t.startsWith(f)) {
++      if (p.isAbsolute && t.startsWith(p.filter)) {
+         return true
+       }
+-
+-      const relativePath = f.endsWith('/') ? join(relative(dir, f), '/') : relative(dir, f)
+-      return (
+-        testFile.includes(f.toLocaleLowerCase()) ||
+-        testFile.includes(relativePath.toLocaleLowerCase())
+-      )
++      return testFile.includes(p.lowerCase) || testFile.includes(p.relativeLowerCase)
+     })
+   })
+ }
+diff --git a/test/e2e/test/testname-pattern.test.ts b/test/e2e/test/testname-pattern.test.ts
+index f6b4efcda795..80b122d5402b 100644
+--- a/test/e2e/test/testname-pattern.test.ts
++++ b/test/e2e/test/testname-pattern.test.ts
+@@ -5,6 +5,8 @@ import { runVitest, useFS } from '../../test-utils'
+ test.each([
+   { filter: 'example' },
+   { filter: '/example' },
++  { filter: 'EXAMPLE' },
++  { filter: 'fixtures/filters/test/example' },
+   { filter: resolve('./fixtures/filters/test/example') },
+ ])('match by partial pattern $filter', async ({ filter }) => {
+   const { stdout } = await runVitest({ root: './fixtures/filters' }, [filter])
