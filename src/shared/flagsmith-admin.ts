@@ -87,6 +87,14 @@ export class FlagsmithAdmin {
   startExperiment(id: number): Promise<unknown> {
     return this.request("POST", `/experiments/${id}/start/`);
   }
+  getEnvironment(): Promise<unknown> {
+    return this.request("GET", "/");
+  }
+  // Read-only. All three environments use v2 feature versioning, so writes to a feature state go
+  // through versions (create, edit, publish), not a PUT on this endpoint.
+  listFeatureStates(featureId: number): Promise<unknown> {
+    return this.request("GET", `/featurestates/?feature=${featureId}`);
+  }
   // Ends the experiment and sets what the flag serves afterwards.
   completeExperiment(id: number, decision: RolloutDecision, rolloutVariant?: number): Promise<unknown> {
     return this.request("POST", `/experiments/${id}/complete/`, {
