@@ -6,6 +6,7 @@
 //   2 NEED_MORE_DATA  an arm below MIN_EXPOSURES exposures or MIN_CONVERSIONS primary conversions
 //   3 SHIP_VARIANT    copy-rate diff CI lower bound above MARGIN_POINTS, and the variant is cheaper
 //   4 KEEP_CONTROL    otherwise
+import { integrityChecks, type IntegrityItem } from "./integrity.js";
 import { chiSquareGof, diffOfProportionsCi } from "./stats.js";
 
 export const MARGIN_POINTS = -3; // non-inferiority margin on the copy rate, in percentage points
@@ -90,6 +91,7 @@ export interface Report {
     variantLower: boolean;
   } | null;
   needs: { exposures: Record<string, number>; conversions: Record<string, number> };
+  integrity: IntegrityItem[]; // the checklist `check` prints first; a fail appears only when BROKEN
   verdict: Verdict;
   rule: 0 | 1 | 2 | 3 | 4;
   reason: string;
@@ -268,7 +270,19 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
     cost,
     needs,
   };
-  const decide = (verdict: Verdict, rule: Report["rule"], reason: string): Report => ({ ...base, verdict, rule, reason });
+  // Every configured metric should have results with samples in every known arm.
+  const missingMetrics: string[] = [];
+  for (const def of exp.metrics) {
+    const res = payload.metrics.find((m) => m.metric_id === def.metric);
+    if (!res) {
+      missingMetrics.push(`${def.metric_name} (no results)`);
+      continue;
+    }
+    const without = knownArms.filter((a) => !((res.variants?.[a]?.n ?? 0) > 0));
+    if (without.length > 0) missingMetrics.push(`${def.metric_name} for ${without.join(", ")}`);
+  }
+  const integrity = integrityChecks(base, { zeroPlanHit, missingMetrics, metricNames: exp.metrics.map((m) => m.metric_name) });
+  const decide = (verdict: Verdict, rule: Report["rule"], reason: string): Report => ({ ...base, integrity, verdict, rule, reason });
 
   if (unknownKeys.length > 0) {
     const list = unknownKeys.map((u) => `"${u.key}" (${u.count} exposures, ${pct(u.share)})`).join(", ");
@@ -315,11 +329,13 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   }
   const why: string[] = [];
   if (!quality) {
+    // A failed non-inferiority test means "not shown to be within the margin", not "worse".
     why.push(
-      `the copy rate could drop by up to ${(-primary.ciLowPoints).toFixed(1)} points (95% CI lower bound ${signed(primary.ciLowPoints)} is below the ${signed(MARGIN_POINTS, 0)} point margin)`,
+      `could not show ${variant} is within ${-MARGIN_POINTS} pts of control on ${primary.name.toLowerCase()} (95% CI lower bound ${signed(primary.ciLowPoints)} is below ${signed(MARGIN_POINTS, 0)})`,
     );
   }
   if (!cost) why.push("there is no cost result to show it's cheaper");
   else if (!cheaper) why.push(`${variant} isn't cheaper (${signed(cost.changePct)}% cost)`);
-  return decide("KEEP_CONTROL", 4, `Keep control: ${why.join(", and ")}.`);
+  const because = why.join(", and ");
+  return decide("KEEP_CONTROL", 4, `${because[0]!.toUpperCase()}${because.slice(1)}.`);
 }
