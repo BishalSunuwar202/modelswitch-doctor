@@ -4,8 +4,9 @@
 // Run: npm run sim -- --prefix sim1 [--count 400] [--seed N] [--break]
 //
 // --break evaluates with getIdentityFlags (no automatic exposure) and records exposures by hand,
-// skipping a random 30% of haiku users, to cause a sample-ratio mismatch on purpose. Those users
-// still send cost and copy events, the way a real exposure-logging bug would.
+// the same way getExperimentFlag does (see exposure.ts), skipping a random 30% of haiku users to
+// cause a sample-ratio mismatch on purpose. Those users still send cost and copy events, the way
+// a real exposure-logging bug would.
 import { Flag } from "@flagsmith/nodejs";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -15,6 +16,7 @@ import { ARMS, armFromFlagValue, type Arm } from "../shared/models.js";
 import { JUDGE_MODEL } from "../bank/judge.js";
 import { DATA_DIR, judgedEntries, readBank } from "../bank/store.js";
 import { parseSimArgs, type SimArgs } from "./args.js";
+import { exposurePayload } from "./exposure.js";
 import { createRng, pick } from "./rng.js";
 
 const BREAK_SKIP_RATE = 0.3;
@@ -33,6 +35,7 @@ interface SimRun extends SimArgs {
   finishedAt: string | null;
   inExperiment?: number;
   defaultFlags?: number;
+  unloggable?: Record<string, number>;
   arms?: Record<Arm, ArmStats>;
 }
 
@@ -71,6 +74,8 @@ const stats: Record<Arm, ArmStats> = {
 };
 let inExperiment = 0;
 let defaultFlags = 0;
+// --break only: identities whose exposure couldn't be logged the SDK's way, by reason.
+const unloggable: Record<string, string[]> = {};
 
 console.log(
   `Simulation env: ${args.count} identities ${args.prefix}_0001…, seed ${args.seed}, ${args.broken ? "BROKEN (exposures skipped for 30% of haiku)" : "clean"}, ${pool.length} bank entries.`,
@@ -96,8 +101,13 @@ try {
     if (args.broken) {
       const skipExposure = arm === "haiku" && rng() < BREAK_SKIP_RATE;
       if (!skipExposure) {
-        flagsmith.trackExposureEvent(PR_MODEL_FLAG, { identifier, value: flag.value });
-        s.exposures++;
+        const exposure = exposurePayload(flag instanceof Flag ? flag : { enabled: flag.enabled });
+        if (exposure.ok) {
+          flagsmith.trackExposureEvent(PR_MODEL_FLAG, { identifier, value: exposure.value, metadata: exposure.metadata });
+          s.exposures++;
+        } else {
+          (unloggable[exposure.reason] ??= []).push(identifier);
+        }
       }
     } else if (enrolled) {
       s.exposures++; // getExperimentFlag records one only for identities in a running experiment
@@ -124,7 +134,8 @@ try {
   await flagsmith.close();
 }
 
-Object.assign(record, { finishedAt: new Date().toISOString(), inExperiment, defaultFlags, arms: stats });
+const unloggableCounts = Object.fromEntries(Object.entries(unloggable).map(([reason, ids]) => [reason, ids.length]));
+Object.assign(record, { finishedAt: new Date().toISOString(), inExperiment, defaultFlags, unloggable: unloggableCounts, arms: stats });
 await writeFile(RUNS_PATH, `${JSON.stringify(runs, null, 2)}\n`);
 
 console.log("---");
@@ -138,5 +149,9 @@ for (const arm of Object.keys(ARMS) as Arm[]) {
 }
 const events = (Object.values(stats) as ArmStats[]).reduce((n, s) => n + s.exposures + s.costEvents + s.copies, 0);
 console.log(`Events sent: ${events} (exposures + cost + copies). In a running experiment: ${inExperiment}/${args.count}.`);
+for (const [reason, ids] of Object.entries(unloggable)) {
+  const shown = ids.slice(0, 10).join(", ");
+  console.log(`WARNING: ${ids.length} exposures not sent (${reason}): ${shown}${ids.length > 10 ? ", …" : ""}`);
+}
 if (defaultFlags > 0) console.log(`WARNING: ${defaultFlags} identities got a default flag; is ${PR_MODEL_FLAG} set up in Simulation?`);
 if (inExperiment === 0) console.log("WARNING: no identity was in a running experiment, so Flagsmith won't attribute these events to one.");
