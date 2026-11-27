@@ -98,6 +98,23 @@ test("SRM uses the planned split: 360 vs 40 is fine when haiku is planned at 10%
   assert.ok(r.srm!.pValue > 0.5);
 });
 
+test("completed experiment (rollout removed): SRM is skipped with a note, not guessed", () => {
+  const s = load(1412) as any;
+  s.experiment.status = "completed";
+  s.experiment.experiment_rollout = null;
+  const r = buildReport(s);
+  assert.equal(r.plannedSplit, null);
+  assert.equal(r.srm, null);
+  assert.match(r.srmSkipped ?? "", /planned split/);
+  assert.equal(r.verdict, "KEEP_CONTROL");
+});
+
+test("completed experiment: unknown keys still break it", () => {
+  const s = load(1434) as any;
+  s.experiment.experiment_rollout = null;
+  assert.equal(buildReport(s).rule, 0);
+});
+
 test("Flagsmith's srm_p_value is reported when present", () => {
   const s = load(1412) as any;
   s.results.results.payload.srm_p_value = 0.42;

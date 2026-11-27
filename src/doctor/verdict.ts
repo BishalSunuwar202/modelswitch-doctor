@@ -40,9 +40,10 @@ export interface Snapshot {
     rollout_decision?: string | null;
     feature: { id: number; name: string; multivariate_options: { id: number; key: string }[] };
     metrics: { metric: number; metric_name: string; aggregation: string; expected_direction: string }[];
+    // Flagsmith removes the rollout when an experiment completes, so this is null afterwards.
     experiment_rollout: {
       multivariate_feature_state_values: { multivariate_feature_option: number; percentage_allocation: number }[];
-    };
+    } | null;
   };
   exposures?: { exposures?: { as_of?: string | null; payload?: { timeseries?: { points?: Point[] } } } };
   results: {
@@ -64,10 +65,11 @@ export interface Report {
   asOf: { exposures: string | null; results: string | null };
   arms: { control: string; variants: string[] };
   exposures: { byKey: Record<string, number>; total: number };
-  plannedSplit: Record<string, number>; // percent per known arm
+  plannedSplit: Record<string, number> | null; // percent per known arm; null once the rollout is removed
   unknownKeys: { key: string; count: number; share: number }[];
   flagsmithInferenceNull: boolean;
   srm: { statistic: number; df: number; pValue: number; flagsmithPValue: number | null; threshold: number } | null;
+  srmSkipped: string | null; // why the SRM test didn't run
   primary: {
     metricId: number;
     name: string;
@@ -92,6 +94,12 @@ export interface Report {
 
 const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 
+// Signed with a real minus sign, so "−7.6" and "+2.2" line up and read well.
+export function signed(x: number, digits = 1): string {
+  const s = Math.abs(x).toFixed(digits);
+  return Number(s) === 0 ? s : `${x < 0 ? "−" : "+"}${s}`;
+}
+
 function sumPoints(points: Point[] | undefined): Record<string, number> {
   const out: Record<string, number> = {};
   for (const p of points ?? []) {
@@ -107,12 +115,17 @@ export function buildReport(s: Snapshot): Report {
   const variants = options.map((o) => o.key);
   const known = new Set([CONTROL_KEY, ...variants]);
 
-  // Planned split: each option's allocation, control gets the rest.
-  const plannedSplit: Record<string, number> = { [CONTROL_KEY]: 100 };
-  for (const o of options) {
-    const alloc = exp.experiment_rollout.multivariate_feature_state_values.find((v) => v.multivariate_feature_option === o.id);
-    plannedSplit[o.key] = alloc?.percentage_allocation ?? 0;
-    plannedSplit[CONTROL_KEY]! -= plannedSplit[o.key]!;
+  // Planned split: each option's allocation, control gets the rest. Unknown after completion.
+  const rollout = exp.experiment_rollout;
+  let plannedSplit: Record<string, number> | null = null;
+  if (rollout) {
+    const split: Record<string, number> = { [CONTROL_KEY]: 100 };
+    for (const o of options) {
+      const alloc = rollout.multivariate_feature_state_values.find((v) => v.multivariate_feature_option === o.id);
+      split[o.key] = alloc?.percentage_allocation ?? 0;
+      split[CONTROL_KEY]! -= split[o.key]!;
+    }
+    plannedSplit = split;
   }
 
   const exposurePoints = s.exposures?.exposures?.payload?.timeseries?.points;
@@ -132,18 +145,22 @@ export function buildReport(s: Snapshot): Report {
 
   // SRM over the known arms. Arms planned at 0% are left out of the test unless traffic reached them.
   const knownArms = [CONTROL_KEY, ...variants];
-  const zeroPlanHit = knownArms.filter((a) => plannedSplit[a]! <= 0 && byKey[a]! > 0);
-  const tested = knownArms.filter((a) => plannedSplit[a]! > 0);
+  const plan = plannedSplit ?? {};
+  const zeroPlanHit = plannedSplit ? knownArms.filter((a) => plan[a]! <= 0 && byKey[a]! > 0) : [];
+  const tested = plannedSplit ? knownArms.filter((a) => plan[a]! > 0) : [];
   const gof =
     tested.length >= 2
       ? chiSquareGof(
           tested.map((a) => byKey[a]!),
-          tested.map((a) => plannedSplit[a]!),
+          tested.map((a) => plan[a]!),
         )
       : null;
   const srm = gof
     ? { statistic: gof.statistic, df: gof.df, pValue: gof.pValue, flagsmithPValue: payload.srm_p_value ?? null, threshold: SRM_ALPHA }
     : null;
+  let srmSkipped: string | null = null;
+  if (!plannedSplit) srmSkipped = "planned split unknown: Flagsmith removes the rollout when an experiment completes";
+  else if (!gof) srmSkipped = "fewer than two arms planned above 0%";
 
   // Metrics: primary is the one that must not drop; cost is the mean metric.
   const primaryDef = exp.metrics.find((m) => m.expected_direction === "not_decrease" || m.expected_direction === "increase");
@@ -215,6 +232,7 @@ export function buildReport(s: Snapshot): Report {
     unknownKeys,
     flagsmithInferenceNull,
     srm,
+    srmSkipped,
     primary,
     cost,
     needs,
@@ -235,11 +253,11 @@ export function buildReport(s: Snapshot): Report {
     return decide("BROKEN", 1, `Sample-ratio mismatch: ${zeroPlanHit.join(", ")} got exposures but was planned at 0%.`);
   }
   if (srm && srm.pValue < SRM_ALPHA) {
-    const plan = tested.map((a) => plannedSplit[a]).join("/");
+    const planText = tested.map((a) => plan[a]).join("/");
     return decide(
       "BROKEN",
       1,
-      `Sample-ratio mismatch: χ² p = ${srm.pValue.toExponential(1)} < ${SRM_ALPHA} against the planned ${plan} split. Assignment or exposure logging is broken, so the metrics can't be trusted.`,
+      `Sample-ratio mismatch: χ² p = ${srm.pValue.toExponential(1)} < ${SRM_ALPHA} against the planned ${planText} split. Assignment or exposure logging is broken, so the metrics can't be trusted.`,
     );
   }
   const short = knownArms
@@ -261,16 +279,16 @@ export function buildReport(s: Snapshot): Report {
     return decide(
       "SHIP_VARIANT",
       3,
-      `${variant} keeps the copy rate within ${-MARGIN_POINTS} points (95% CI lower bound ${primary.ciLowPoints.toFixed(1)} > ${MARGIN_POINTS}) and costs ${Math.abs(cost!.changePct).toFixed(1)}% less.`,
+      `${variant} keeps the copy rate within ${-MARGIN_POINTS} points (95% CI lower bound ${signed(primary.ciLowPoints)} > ${signed(MARGIN_POINTS, 0)}) and costs ${Math.abs(cost!.changePct).toFixed(1)}% less.`,
     );
   }
   const why: string[] = [];
   if (!quality) {
     why.push(
-      `the copy rate could drop by up to ${(-primary.ciLowPoints).toFixed(1)} points (95% CI lower bound ${primary.ciLowPoints.toFixed(1)} is below the ${MARGIN_POINTS} point margin)`,
+      `the copy rate could drop by up to ${(-primary.ciLowPoints).toFixed(1)} points (95% CI lower bound ${signed(primary.ciLowPoints)} is below the ${signed(MARGIN_POINTS, 0)} point margin)`,
     );
   }
   if (!cost) why.push("there is no cost result to show it's cheaper");
-  else if (!cheaper) why.push(`${variant} isn't cheaper (${cost.changePct >= 0 ? "+" : ""}${cost.changePct.toFixed(1)}% cost)`);
+  else if (!cheaper) why.push(`${variant} isn't cheaper (${signed(cost.changePct)}% cost)`);
   return decide("KEEP_CONTROL", 4, `Keep control: ${why.join(", and ")}.`);
 }
