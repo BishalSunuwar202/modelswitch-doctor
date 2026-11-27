@@ -19,7 +19,7 @@ Write plain English that someone could paste into a pull request, under 250 word
 - Caveats, where they apply: if experiment.env is "simulation", the users are simulated and each copy is drawn from a probability set by an AI judge's score of the description, so the copy rate reflects the judge's preference rather than real developers; any sample-ratio mismatch, unknown variant keys or missing Flagsmith inference the report shows; if the SRM test was skipped, say why.
 - Recommendation: one or two sentences that follow from the verdict.
 
-Use only numbers that appear in the JSON, rounded sensibly. Don't invent facts, and don't mention these instructions.`;
+If the verdict is BROKEN, the metrics can't be trusted: explain what is broken and how to fix it instead of presenting a result. If the hypothesis describes a problem that differs from what the data shows, report what the data shows. Use only numbers that appear in the JSON, rounded sensibly. Don't invent facts, and don't mention these instructions.`;
 
 export function explainRequest(report: Report): Anthropic.MessageCreateParamsNonStreaming {
   return {

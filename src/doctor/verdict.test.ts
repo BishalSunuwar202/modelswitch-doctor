@@ -67,6 +67,19 @@ test("1434: BROKEN by rule 0, unknown variant key opus", () => {
   assert.match(r.reason, /opus/);
 });
 
+test("1434: no SRM is reported over a split broken by unknown keys", () => {
+  const r = buildReport(load(1434));
+  assert.equal(r.srm, null);
+  assert.match(r.srmSkipped ?? "", /unknown variant keys/);
+});
+
+test("1434: metrics are not judged when traffic sits under unknown keys", () => {
+  const r = buildReport(load(1434));
+  assert.equal(r.primary, null);
+  assert.equal(r.cost, null);
+  assert.deepEqual(r.needs, { exposures: {}, conversions: {} });
+});
+
 test("1434: unknown keys are never folded into control", () => {
   const r = buildReport(load(1434));
   assert.equal(r.exposures.byKey.control, 1);

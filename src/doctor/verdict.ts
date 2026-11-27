@@ -167,8 +167,10 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   const plan = plannedSplit ?? {};
   const zeroPlanHit = plannedSplit ? knownArms.filter((a) => plan[a]! <= 0 && byKey[a]! > 0) : [];
   const tested = plannedSplit ? knownArms.filter((a) => plan[a]! > 0) : [];
+  // With unknown keys the known-arm counts are missing traffic, so a chi-square on them would only
+  // restate the logging bug as a fake sample-ratio result.
   const gof =
-    tested.length >= 2
+    unknownKeys.length === 0 && tested.length >= 2
       ? chiSquareGof(
           tested.map((a) => byKey[a]!),
           tested.map((a) => plan[a]!),
@@ -178,7 +180,9 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
     ? { statistic: gof.statistic, df: gof.df, pValue: gof.pValue, flagsmithPValue: payload.srm_p_value ?? null, threshold: SRM_ALPHA }
     : null;
   let srmSkipped: string | null = null;
-  if (!plannedSplit) {
+  if (unknownKeys.length > 0) {
+    srmSkipped = "unknown variant keys: the known arms are missing part of the traffic";
+  } else if (!plannedSplit) {
     srmSkipped =
       "planned split unknown: Flagsmith removes the rollout when an experiment completes" +
       (snapshotIgnored ? `, and the ${snapshotIgnored}` : "");
@@ -193,7 +197,9 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   const variant = variants.length === 1 ? variants[0]! : null;
 
   let primary: Report["primary"] = null;
-  if (primaryDef && primaryRes) {
+  // Metrics aren't judged while part of the traffic sits under unknown keys (rule 0 fires anyway).
+  const judgeable = unknownKeys.length === 0;
+  if (judgeable && primaryDef && primaryRes) {
     const byArm: Record<string, ArmRate> = {};
     for (const a of knownArms) {
       const v = primaryRes.variants[a];
@@ -218,7 +224,7 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   }
 
   let cost: Report["cost"] = null;
-  if (costDef && costRes && variant) {
+  if (judgeable && costDef && costRes && variant) {
     const meanByArm: Record<string, number> = {};
     for (const a of knownArms) {
       const v = costRes.variants[a];
@@ -232,7 +238,7 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   }
 
   const needs = { exposures: {} as Record<string, number>, conversions: {} as Record<string, number> };
-  for (const a of knownArms) {
+  for (const a of judgeable ? knownArms : []) {
     needs.exposures[a] = Math.max(0, MIN_EXPOSURES - byKey[a]!);
     const conv = primaryRes?.variants[a]?.sum ?? 0;
     needs.conversions[a] = Math.max(0, MIN_CONVERSIONS - conv);
