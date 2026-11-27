@@ -1,17 +1,21 @@
 // Flags for `npm run doctor`. Pure so every rejection is tested without touching Flagsmith.
+import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import type { FlagsmithEnv } from "../shared/flagsmith.js";
 
 export const USAGE = `Usage: npm run doctor -- <check|explain|rollout> <experimentId> [options]
+       npm run doctor -- replay <snapshot.json> [--json]
 
   check      Rules-only verdict: BROKEN, NEED_MORE_DATA, SHIP_VARIANT or KEEP_CONTROL. No Claude call.
   explain    Plain-English diagnosis from Claude (one call, about $0.03).
   rollout    Carries out the verdict after you type yes at each step.
+  replay     The check report from a saved snapshot, plus what rollout would do. Offline: needs no
+             API keys, calls nothing. Try data/snapshots/simulation-experiment-1434.json.
 
 Options:
   --env sim|prod|dev    Flagsmith environment (default sim)
   --refresh             Ask Flagsmith to recompute exposures and results first
-  --json                check: print every number as JSON.
+  --json                check, replay: print every number as JSON.
                         explain: print the JSON it would send and stop (no Claude call, free).
   --dry-run             rollout: print every step, call nothing
   --override "<reason>" rollout: take the ship path although the verdict is KEEP_CONTROL (logged; demo only)
@@ -23,7 +27,8 @@ export class UsageError extends Error {
 
 export type Command = "check" | "explain" | "rollout";
 
-export interface DoctorArgs {
+// check, explain and rollout read Flagsmith; replay reads only a file.
+export interface LiveArgs {
   command: Command;
   id: number;
   env: FlagsmithEnv;
@@ -33,6 +38,12 @@ export interface DoctorArgs {
   override: string | null;
   rollback: boolean;
 }
+export interface ReplayArgs {
+  command: "replay";
+  file: string;
+  json: boolean;
+}
+export type DoctorArgs = LiveArgs | ReplayArgs;
 
 const COMMANDS: readonly Command[] = ["check", "explain", "rollout"];
 const ENVS: Record<string, FlagsmithEnv> = { sim: "simulation", prod: "production", dev: "development" };
@@ -69,8 +80,11 @@ export function parseDoctorArgs(argv: string[]): DoctorArgs {
   }
 
   const [command, idText, ...extra] = positionals;
-  if (command === undefined) throw new UsageError("Missing command: check, explain or rollout.");
-  if (!COMMANDS.includes(command as Command)) throw new UsageError(`Unknown command "${command}": use check, explain or rollout.`);
+  if (command === undefined) throw new UsageError("Missing command: check, explain, rollout or replay.");
+  if (command === "replay") return replayArgs(idText, extra, values);
+  if (!COMMANDS.includes(command as Command)) {
+    throw new UsageError(`Unknown command "${command}": use check, explain, rollout or replay.`);
+  }
   if (idText === undefined) throw new UsageError("Missing experiment id.");
   if (!ID.test(idText)) throw new UsageError(`Experiment id must be a positive whole number (got "${idText}").`);
   if (extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
@@ -106,4 +120,14 @@ export function parseDoctorArgs(argv: string[]): DoctorArgs {
     override,
     rollback: values.rollback ?? false,
   };
+}
+
+function replayArgs(file: string | undefined, extra: string[], values: Record<string, string | boolean | undefined>): ReplayArgs {
+  if (file === undefined || file === "") throw new UsageError("Missing snapshot file, for example data/snapshots/simulation-experiment-1434.json.");
+  if (extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}": replay takes one file.`);
+  if (!/^.+\.json$/.test(basename(file))) throw new UsageError(`Snapshot file must end in .json (got "${file}").`);
+  for (const flag of ["env", "refresh", "dry-run", "override", "rollback"]) {
+    if (values[flag] !== undefined) throw new UsageError(`--${flag} doesn't apply to replay: it reads only the snapshot file.`);
+  }
+  return { command: "replay", file, json: values.json === true };
 }

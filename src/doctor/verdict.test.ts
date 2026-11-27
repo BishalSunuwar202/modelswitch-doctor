@@ -1,37 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { buildReport, MARGIN_POINTS, SRM_ALPHA, type Snapshot } from "./verdict.js";
-
-const load = (id: number): Snapshot =>
-  JSON.parse(readFileSync(new URL(`../../data/snapshots/simulation-experiment-${id}.json`, import.meta.url), "utf8"));
+import { load, synthetic } from "./fixtures.js";
 
 const close = (actual: number | null | undefined, expected: number, tol: number, label = "") =>
   assert.ok(actual != null && Math.abs(actual - expected) <= tol, `${label} expected ${expected} ± ${tol}, got ${actual}`);
-
-interface Arms {
-  exposures: Record<string, number>;
-  copies?: Record<string, number>;
-  costMean?: Record<string, number>;
-}
-
-// A copy of the 1412 snapshot with every count replaced, so each rule can be driven on its own.
-function synthetic({ exposures, copies, costMean }: Arms): Snapshot {
-  const s = load(1412) as any;
-  const points = [{ bucket: "2026-11-27T13:00:00+00:00", new_identities: { ...exposures } }];
-  s.exposures.exposures.payload.timeseries.points = points;
-  s.results.results.payload.exposures_timeseries.points = points;
-  const [copy, cost] = s.results.results.payload.metrics;
-  copy.variants = {};
-  cost.variants = {};
-  for (const [key, n] of Object.entries(exposures)) {
-    const c = copies?.[key] ?? Math.round(n * 0.6);
-    copy.variants[key] = { n, sum: c, sum_squares: c };
-    const m = costMean?.[key] ?? (key === "control" ? 0.019 : 0.0005);
-    cost.variants[key] = { n, sum: m * n, sum_squares: m * m * n };
-  }
-  return s as Snapshot;
-}
 
 test("thresholds are the agreed constants", () => {
   assert.equal(MARGIN_POINTS, -3);

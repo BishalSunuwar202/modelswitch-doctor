@@ -1,10 +1,31 @@
 # Experiment Doctor
 
 `npm run doctor -- <check|explain|rollout> <experimentId> [--env sim|prod|dev] [--json] [--refresh] [--dry-run] [--override "<reason>"] [--rollback]`
+`npm run doctor -- replay <snapshot.json> [--json]`
 
-- `check`: rules only, no Claude call. Prints five lines, or every number with `--json`. Always exits 0, because the verdict is data.
+**No keys? Start here.** `replay` runs the whole check on a saved snapshot with no API keys, no network and no Claude:
+
+```
+npm run doctor -- replay data/snapshots/simulation-experiment-1434.json   # BROKEN: unknown variant key
+npm run doctor -- replay data/snapshots/simulation-experiment-1412.json   # KEEP_CONTROL
+```
+
+- `check`: rules only, no Claude call. Prints the labelled sections below, or every number with `--json` (which includes `integrity[]`). Always exits 0, because the verdict is data.
 - `explain`: one `claude-opus-5-5` call on the check JSON, about $0.02. `--json` prints what would be sent and stops, for free.
 - `rollout`: carries out the verdict one approved step at a time and appends every step to `ROLLOUT_LOG.md`.
+- `replay`: the `check` report from a snapshot file, then what `rollout` would do from that snapshot's state (read-only, assuming the variant weight is 0%), then the path of a saved explanation in `data/explain/` if there is one. It never loads the Flagsmith client, the Claude SDK or `.env`.
+
+## Output sections (`format.ts`, `integrity.ts`)
+
+| Section | Shows |
+|---|---|
+| Experiment | id, name, environment, when Flagsmith computed the results |
+| Integrity | one line per check: ✔ pass, ✘ fail, ! warning, – skipped, each with its detail |
+| Confidence | the copy-rate gap per arm and its 95% CI; for NEED_MORE_DATA, how many more are needed |
+| Business | cost per generation per arm, and whether the −3 point quality limit is met |
+| Verdict | the rules' verdict and reason |
+
+Integrity checks: experiment found; exposures received (warns on an arm with none); variant names (fails on rule 0); traffic split (fails on rule 1, gives the SRM p-value, says when the planned split came from a snapshot, skipped with the reason when it can't be tested); metrics complete (warns on a metric missing for an arm, or when Flagsmith's own inference is null). A check fails if and only if the verdict is BROKEN, and then Confidence and Business say "not evaluated: integrity failed" instead of numbers. A failed quality test reads "could not show <variant> is within 3 pts", never "worse": the test can only fail to show the variant is close enough.
 
 Exit codes: 0 means it ran, 1 means it was refused or failed, 2 is a usage error.
 
@@ -34,6 +55,18 @@ Planned split: taken from `experiment_rollout`. Flagsmith removes the rollout wh
 | `--dry-run`, `--override` and `--rollback` only on rollout | command check | `rollout --dry-run` | `check --dry-run`, `explain --override x`, `check --rollback` |
 | `--override` reason is non-empty after trimming, at most 200 characters | `MAX_OVERRIDE_LENGTH` | 200 characters, padded reason trimmed | missing, `""`, `"   "`, 201 characters |
 | `--rollback` can't be combined with `--override` | cross-field check | — | `--rollback --override demo` |
+| replay takes exactly one path, ending in `.json` | `replayArgs` | `replay x.json`, `replay --json x.json` | `replay`, `replay ""`, two paths, `1434`, `x.txt`, `x.json.bak`, `.json` |
+| replay takes only `--json` | `replayArgs` | `replay x.json --json` | `--env sim`, `--refresh`, `--dry-run`, `--override demo`, `--rollback`, `--json --json` |
+
+## Replay file rules (`replay.ts`)
+
+| Rule | Positive test | Negative test |
+|---|---|---|
+| The file exists and is a regular file | saved snapshots load | missing file; a directory named `x.json` |
+| At most 10 MB, checked before reading | — | 10 MB + 1 byte |
+| Valid JSON | — | `{ not json` |
+| The shape buildReport reads, naming the first bad field | saved snapshots | `[]`, `{}`, string id, missing `results.results`, numeric option key, null metric variants |
+| Offline | CLI run from an empty temp dir, both keys unset, `fetch` replaced by a throwing function | — |
 
 ## Rollout rules (`rollout.ts`)
 
