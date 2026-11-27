@@ -4,16 +4,45 @@ import Anthropic from "@anthropic-ai/sdk";
 import { FlagsmithAdmin } from "../shared/flagsmith-admin.js";
 import { explain, explainRequest } from "./explain.js";
 import { parseDoctorArgs, UsageError, USAGE, type DoctorArgs } from "./args.js";
+import { createInterface } from "node:readline/promises";
+import { flagsmithRolloutApi } from "./flag.js";
 import { formatReport } from "./format.js";
-import { loadSnapshot, readSavedSnapshot } from "./snapshot.js";
-import { buildReport, type Report } from "./verdict.js";
+import { appendLog } from "./log.js";
+import { runRollout } from "./rollout.js";
+import { loadSnapshot, readSavedSnapshot, saveSnapshotIfMissing } from "./snapshot.js";
+import { buildReport, type Report, type Snapshot } from "./verdict.js";
 
 const log = (line: string) => console.error(line);
 
-async function report(args: DoctorArgs, admin: FlagsmithAdmin): Promise<Report> {
+async function load(args: DoctorArgs, admin: FlagsmithAdmin): Promise<{ snapshot: Snapshot; report: Report }> {
   const snapshot = await loadSnapshot(admin, args.env, args.id, { refresh: args.refresh, log });
   const saved = snapshot.experiment.experiment_rollout ? undefined : await readSavedSnapshot(args.env, args.id, log);
-  return buildReport(snapshot, saved);
+  return { snapshot, report: buildReport(snapshot, saved) };
+}
+const report = async (args: DoctorArgs, admin: FlagsmithAdmin) => (await load(args, admin)).report;
+
+async function rollout(args: DoctorArgs, admin: FlagsmithAdmin): Promise<number> {
+  const { snapshot, report: r } = await load(args, admin);
+  const variant = r.arms.variants[0];
+  const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
+  try {
+    return await runRollout(
+      { report: r, env: args.env, id: args.id, dryRun: args.dryRun, override: args.override, rollback: args.rollback },
+      {
+        api: flagsmithRolloutApi(admin, {
+          experimentId: args.id,
+          featureId: r.feature.id,
+          optionId: r.feature.options.find((o) => o.key === variant)?.id,
+          saveSnapshot: () => saveSnapshotIfMissing(args.env, args.id, snapshot),
+        }),
+        prompt: { isTTY: rl !== null, ask: (q) => rl!.question(q) },
+        log: (row) => appendLog(row),
+        out: (line) => console.log(line),
+      },
+    );
+  } finally {
+    rl?.close();
+  }
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -48,8 +77,7 @@ async function main(argv: string[]): Promise<number> {
       return e.ok ? 0 : 1;
     }
     case "rollout":
-      console.error(`${args.command} is not built yet.`);
-      return 1;
+      return rollout(args, admin);
   }
 }
 
