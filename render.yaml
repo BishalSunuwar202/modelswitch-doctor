@@ -17,11 +17,8 @@ services:
         value: production
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Only the Production key: the live server picks its key from FLAGSMITH_ENVIRONMENT.
       - key: FLAGSMITH_SERVER_KEY
-        sync: false
-      - key: FLAGSMITH_SIM_SERVER_KEY
-        sync: false
-      - key: FLAGSMITH_DEV_SERVER_KEY
         sync: false
       - key: SPEND_CAP_USD
         sync: false

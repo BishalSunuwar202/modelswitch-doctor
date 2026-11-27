@@ -35,8 +35,10 @@ export class RateLimiter {
   }
 }
 
-// Total Claude spend since the server started. It resets on restart, so the real ceiling is the
-// prepaid credit; this only stops one run of the server from draining it. The cap is checked
+// Total Claude spend since the server started. It resets on every restart, and Render's free plan
+// sleeps after about 15 minutes idle and restarts on the next visit, so the cap resets on every
+// wake. This only limits one run of the server. The hard ceiling is the Claude Console workspace
+// spend limit on the API key Render uses. The cap is checked
 // before each call and the cost added after, so N requests in flight at once can overshoot the
 // cap by up to N × one generation's cost (about $0.02 on Opus). That's acceptable for a demo.
 export class SpendTracker {
