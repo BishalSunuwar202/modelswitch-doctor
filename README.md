@@ -116,6 +116,9 @@ The live app runs the same experiment on Production. With fewer than 50 visitors
                      ├─▶ trackEvent generation_cost  (USD, from token usage)
  Copy click ────────▶└─▶ trackEvent copied_output
 
+ Pull request ──GitHub Action──▶ same flag and events: opened → exposure + description in the PR body
+                                                       merged with it kept → copied_output
+
  Simulator ──same SDK calls, 400 users──▶ Flagsmith (Simulation)
 
  ModelSwitch Doctor (CLI) ◀── Management API: experiment, exposures, results
@@ -133,6 +136,45 @@ The live app runs the same experiment on Production. With fewer than 50 visitors
 - Visitors never see which model wrote their description, so knowing the model can't bias whether they copy.
 - Both arms use the same prompt and settings (`effort: "low"`, same `max_tokens`); only the model differs. The prompt lives in [`src/shared/generate.ts`](src/shared/generate.ts).
 - Protection for a public demo: 20,000-character diff limit, 10 generations per IP address per hour, a server spend cap (`SPEND_CAP_USD`, $1.50), and a prepaid API budget with auto-reload off as the backstop. Output is rendered as text, never HTML.
+
+### The GitHub Action: no copy and paste
+
+Pasting a diff into a web page is fine for a demo, but no real team works that way. The same experiment can run on pull requests: a developer in an editor, someone using `gh pr create` in a terminal, and an agent fleet in a terminal multiplexer all end up opening a PR on GitHub, so one Action covers them all. Nobody has to install anything.
+
+| Pull request | What the Action does |
+|---|---|
+| opened, reopened or ready for review, with an empty description | `getExperimentFlag("pr_model", "pr-<repo id>-<number>")` picks the arm and records the exposure; the chosen model writes the description from the diff; `generation_cost` is sent; the description goes into the PR body between two hidden markers |
+| merged with that description still there (edits are fine) | sends `copied_output`, the same success event as Copy in the web app, so the experiment and the Doctor need no changes |
+| author already wrote a description, a draft, a diff over 20,000 characters, or lockfiles only | skipped *before* the exposure, so it never counts in the experiment |
+
+Add it to any repository with two secrets, `ANTHROPIC_API_KEY` and `FLAGSMITH_SERVER_KEY`:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, closed]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  describe:
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: BishalSunuwar202/modelswitch-doctor@main
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          flagsmith-server-key: ${{ secrets.FLAGSMITH_SERVER_KEY }}
+          # append: "true"   # also add a description below one the author wrote
+          # dry-run: "true"  # read the PR and the diff, then stop
+```
+
+- **Safe to put in a PR body.** The model's text can't notify anyone (`@mentions` are defanged), can't close issues on merge (`fixes #12` is defanged) and can't fake the markers. The job summary never names the model, so reviewers aren't biased.
+- **Fork pull requests** get no secrets from GitHub; the run then passes with a note instead of failing.
+- **The verdict is kept automatically.** [`doctor-daily.yml`](.github/workflows/doctor-daily.yml) runs `doctor check` every morning and stores the verdict in the job summary, with the full JSON report as an artifact for 90 days. It is read-only: shipping still needs a human typing the approval word.
+- **Run it in its own Flagsmith environment.** "Kept at merge" per pull request isn't the same measurement as "copied" per browser, so don't mix the two in one experiment.
+
+This repository runs the Action on its own pull requests ([`pr-describer.yml`](.github/workflows/pr-describer.yml)). The code is in [`src/action/`](src/action/), with 36 tests covering every rule above.
 
 ### The simulation
 
@@ -184,7 +226,7 @@ The rules decide; the AI only explains. Full reference: [`src/doctor/README.md`]
 |---|---|
 | Multivariate flag `pr_model` (`opus` control, `haiku` option) | picks the model per visitor |
 | Experiments with two metrics: Copy rate (occurrence, should not decrease) and Cost per generation (mean, should decrease) | 1412, 1434 (Simulation), 1468 (Production) |
-| Node SDK `getExperimentFlag`, `trackEvent`, `close()` on shutdown | app and simulator |
+| Node SDK `getExperimentFlag`, `trackEvent`, `close()` on shutdown | app, simulator and GitHub Action |
 | Separate environments: Production (real visitors), Simulation (simulated users), Development (testing) | real and simulated data never mix |
 | Management API: experiment detail, exposures, results and their refresh, complete, v2 feature versions | the Doctor |
 | Flagsmith CLI: `project list`, `environment list`, `api`, `flag get`, `flag update --weight` | the skill |
@@ -206,7 +248,7 @@ Requirements: Node 20+ (24 used), a Flagsmith account with experiments, an Anthr
 | `npm run doctor -- check <id> --env sim` | the verdict | free |
 | `npm run doctor -- explain <id>` | plain-English explanation | about $0.02 |
 | `npm run doctor -- rollout <id> --dry-run` | the rollout plan without calling anything | free |
-| `npm test` / `npm run typecheck` | 170 tests | free |
+| `npm test` / `npm run typecheck` | 231 tests | free |
 
 Deploy: `render.yaml` is a Render Blueprint (free plan). Render asks for `ANTHROPIC_API_KEY`, the Production `FLAGSMITH_SERVER_KEY` and `SPEND_CAP_USD`; the admin key never goes to the server.
 
@@ -227,6 +269,8 @@ Total Claude API spend for the whole project was about $1.51 of a $5 prepaid bud
 | Path | What |
 |---|---|
 | `src/app/` | Express server, routes, limits, validation |
+| `src/action/`, `action.yml` | the PR Describer as a GitHub Action |
+| `.github/workflows/` | the Action on this repo's pull requests, and the daily Doctor check |
 | `src/shared/` | the generation prompt, models, pricing, Flagsmith SDK and Management API clients |
 | `src/bank/`, `src/sim/` | the generation bank, the judge, the simulator |
 | `src/doctor/` | ModelSwitch Doctor |
