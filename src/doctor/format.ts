@@ -1,12 +1,12 @@
 // The human output of `doctor check`, in labelled sections:
 //   Experiment  which run, where, how fresh
 //   Integrity   one ✔ ✘ ! – item per check, each with its detail
-//   Confidence  the copy-rate gap and its 95% CI (nothing else)
+//   Confidence  the primary metric's gap and its 95% CI (nothing else)
 //   Business    cost per generation and the quality limit
 //   Verdict     the rules' verdict and reason
 // BROKEN data gets "not evaluated" in Confidence and Business, so no untrustworthy number is shown.
 import { stamp, type IntegrityStatus } from "./integrity.js";
-import { signed, type Report } from "./verdict.js";
+import { marginText, signed, type Report } from "./verdict.js";
 
 export const MAX_LINE = 110;
 export const LABEL_WIDTH = 12;
@@ -57,7 +57,7 @@ function confidence(r: Report): string[] {
   const needs = r.verdict === "NEED_MORE_DATA" ? needsText(r) : null;
   const p = r.primary;
   if (!p) {
-    const none = r.verdict === "NEED_MORE_DATA" ? "no copy-rate gap yet" : `not evaluated: ${r.reason}`;
+    const none = r.verdict === "NEED_MORE_DATA" ? "no gap on the primary metric yet" : `not evaluated: ${r.reason}`;
     return needs ? [none, needs] : [none];
   }
   const arms = [r.arms.control, ...r.arms.variants];
@@ -76,8 +76,8 @@ function business(r: Report): string[] {
   const p = r.primary;
   const variant = r.arms.variants[0];
   if (!p || !variant) return [cost];
-  const limit = `quality limit ${signed(p.marginPoints, 0)} pts →`;
-  const within = `${variant} is within ${-p.marginPoints} pts (CI low ${signed(p.ciLowPoints)})`;
+  const limit = `quality limit ${marginText(p.marginPoints)} pts on ${p.name.toLowerCase()} →`;
+  const within = `${variant} is within ${marginText(-p.marginPoints).replace("+", "")} pts (CI low ${signed(p.ciLowPoints)})`;
   if (r.verdict === "NEED_MORE_DATA") return [cost, `${limit} not judged until there is enough data`];
   return [cost, p.ciLowPoints > p.marginPoints ? `${limit} met: ${within}` : `${limit} not met: could not show ${within}`];
 }

@@ -17,7 +17,7 @@ const log = (line: string) => console.error(line);
 async function load(args: LiveArgs, admin: FlagsmithAdmin): Promise<{ snapshot: Snapshot; report: Report }> {
   const snapshot = await loadSnapshot(admin, args.env, args.id, { refresh: args.refresh, log });
   const saved = snapshot.experiment.experiment_rollout ? undefined : await readSavedSnapshot(args.env, args.id, log);
-  return { snapshot, report: buildReport(snapshot, saved) };
+  return { snapshot, report: buildReport(snapshot, saved, { marginPoints: args.marginPoints }) };
 }
 const report = async (args: LiveArgs, admin: FlagsmithAdmin) => (await load(args, admin)).report;
 

@@ -9,7 +9,9 @@ import { formatReplay, readSnapshotFile, ReplayError, replayJson } from "./repla
 async function replay(args: ReplayArgs): Promise<number> {
   try {
     const snapshot = await readSnapshotFile(args.file);
-    console.log(args.json ? JSON.stringify(replayJson(args.file, snapshot), null, 2) : formatReplay(args.file, snapshot));
+    console.log(
+      args.json ? JSON.stringify(replayJson(args.file, snapshot, args.marginPoints), null, 2) : formatReplay(args.file, snapshot, args.marginPoints),
+    );
     return 0;
   } catch (err) {
     if (err instanceof ReplayError) {

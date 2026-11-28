@@ -54,8 +54,8 @@ Integrity   ✔ experiment found    status completed, rollout_decision=control
             ✔ metrics complete    Copy rate and Cost per generation for control and haiku
 Confidence  Copy rate: control 57.6% (106/184), haiku 50.0% (108/216); gap −7.6 pts, 95% CI [−17.4, +2.2]
 Business    Cost per generation: control $0.0191, haiku $0.000516 (−97.3%)
-            quality limit −3 pts → not met: could not show haiku is within 3 pts (CI low −17.4)
-Verdict     KEEP_CONTROL: Could not show haiku is within 3 pts of control on copy rate (95% CI lower bound
+            quality limit −3 pts on copy rate → not met: could not show haiku is within 3 pts (CI low −17.4)
+Verdict     KEEP_CONTROL: Could not show haiku is within 3 points of control on copy rate (95% CI lower bound
             −17.4 is below −3).
 ```
 
@@ -137,7 +137,7 @@ The rules decide; the AI only explains. Full reference: [`src/doctor/README.md`]
 | 0 | BROKEN | exposures or metrics use a key that is neither `control` nor a variant key |
 | 1 | BROKEN | sample-ratio mismatch: chi-square against the planned split, p < 0.001 |
 | 2 | NEED_MORE_DATA | an arm has fewer than 50 exposures or fewer than 5 copies |
-| 3 | SHIP_VARIANT | the 95% CI lower bound of the copy-rate gap is above −3 points **and** the variant is cheaper |
+| 3 | SHIP_VARIANT | the 95% CI lower bound of the primary-metric gap (here the copy rate) is above the margin, −3 points by default (`--margin`), **and** the variant is cheaper |
 | 4 | KEEP_CONTROL | otherwise |
 
 - The CI is computed from raw counts (normal approximation on the absolute difference in points). Flagsmith's Bayesian "chance to win" is shown in its dashboard but not used for the decision.

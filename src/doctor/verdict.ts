@@ -4,12 +4,13 @@
 //   0 BROKEN          exposures or metrics logged under a key that isn't control or an option key
 //   1 BROKEN          sample-ratio mismatch against the planned split (chi-square, p < SRM_ALPHA)
 //   2 NEED_MORE_DATA  an arm below MIN_EXPOSURES exposures or MIN_CONVERSIONS primary conversions
-//   3 SHIP_VARIANT    copy-rate diff CI lower bound above MARGIN_POINTS, and the variant is cheaper
+//   3 SHIP_VARIANT    primary-metric diff CI lower bound above the margin, and the variant is cheaper
 //   4 KEEP_CONTROL    otherwise
 import { integrityChecks, type IntegrityItem } from "./integrity.js";
 import { chiSquareGof, diffOfProportionsCi } from "./stats.js";
 
-export const MARGIN_POINTS = -3; // non-inferiority margin on the copy rate, in percentage points
+// Default non-inferiority margin on the primary metric, in percentage points (`--margin` changes it).
+export const MARGIN_POINTS = -3;
 export const SRM_ALPHA = 0.001;
 export const MIN_EXPOSURES = 50;
 export const MIN_CONVERSIONS = 5;
@@ -105,6 +106,9 @@ export function signed(x: number, digits = 1): string {
   return Number(s) === 0 ? s : `${x < 0 ? "−" : "+"}${s}`;
 }
 
+// The margin as written: −3 prints as "−3", −1.5 as "−1.5" (--margin allows one decimal).
+export const marginText = (m: number) => signed(m, Number.isInteger(m) ? 0 : 1);
+
 function sumPoints(points: Point[] | undefined): Record<string, number> {
   const out: Record<string, number> = {};
   for (const p of points ?? []) {
@@ -115,7 +119,9 @@ function sumPoints(points: Point[] | undefined): Record<string, number> {
 
 // `saved` is an earlier snapshot of the same experiment (data/snapshots/), used only for the planned
 // split when Flagsmith has already removed the rollout from the live detail.
-export function buildReport(s: Snapshot, saved?: Snapshot): Report {
+// `marginPoints` is negative: the CI lower bound of variant − control must stay above it.
+export function buildReport(s: Snapshot, saved?: Snapshot, { marginPoints = MARGIN_POINTS }: { marginPoints?: number } = {}): Report {
+  if (!(marginPoints < 0)) throw new RangeError(`marginPoints must be negative (got ${marginPoints})`);
   const exp = s.experiment;
   const payload = s.results.results.payload;
   const options = exp.feature.multivariate_options.map((o) => ({ id: o.id, key: o.key }));
@@ -220,7 +226,7 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
         diffPoints: ci.diff * 100,
         ciLowPoints: ci.ciLow * 100,
         ciHighPoints: ci.ciHigh * 100,
-        marginPoints: MARGIN_POINTS,
+        marginPoints,
       };
     }
   }
@@ -318,20 +324,22 @@ export function buildReport(s: Snapshot, saved?: Snapshot): Report {
   if (!variant) return decide("KEEP_CONTROL", 4, "More than one variant: the Doctor only judges one variant against control.");
   if (!primary) return decide("NEED_MORE_DATA", 2, "The primary metric has no samples in one arm.");
 
-  const quality = primary.ciLowPoints > MARGIN_POINTS;
+  const quality = primary.ciLowPoints > marginPoints;
+  const metric = primary.name.toLowerCase();
+  const limit = `${marginText(-marginPoints).replace("+", "")} point${marginPoints === -1 ? "" : "s"}`;
   const cheaper = cost?.variantLower === true;
   if (quality && cheaper) {
     return decide(
       "SHIP_VARIANT",
       3,
-      `${variant} keeps the copy rate within ${-MARGIN_POINTS} points (95% CI lower bound ${signed(primary.ciLowPoints)} > ${signed(MARGIN_POINTS, 0)}) and costs ${Math.abs(cost!.changePct).toFixed(1)}% less.`,
+      `${variant} keeps the ${metric} within ${limit} of control (95% CI lower bound ${signed(primary.ciLowPoints)} > ${marginText(marginPoints)}) and costs ${Math.abs(cost!.changePct).toFixed(1)}% less.`,
     );
   }
   const why: string[] = [];
   if (!quality) {
     // A failed non-inferiority test means "not shown to be within the margin", not "worse".
     why.push(
-      `could not show ${variant} is within ${-MARGIN_POINTS} pts of control on ${primary.name.toLowerCase()} (95% CI lower bound ${signed(primary.ciLowPoints)} is below ${signed(MARGIN_POINTS, 0)})`,
+      `could not show ${variant} is within ${limit} of control on ${metric} (95% CI lower bound ${signed(primary.ciLowPoints)} is below ${marginText(marginPoints)})`,
     );
   }
   if (!cost) why.push("there is no cost result to show it's cheaper");

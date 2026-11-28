@@ -179,3 +179,11 @@ test("replay e2e: the saved explanation text itself is not printed", () => {
   const explanation = readFileSync(explainPathFor(file1412)!, "utf8").split("\n").find((l) => l.trim().length > 40)!;
   assert.ok(!r.stdout.includes(explanation.trim()));
 });
+
+test("replay e2e: --margin changes the verdict on the same snapshot", () => {
+  const r = runOffline("replay", file1412, "--json", "--margin", "20");
+  assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.report.verdict, "SHIP_VARIANT");
+  assert.equal(j.report.primary.marginPoints, -20);
+});

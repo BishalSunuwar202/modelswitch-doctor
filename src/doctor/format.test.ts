@@ -40,7 +40,7 @@ test("format: 1412 integrity is all ✔, with the SRM p-value under traffic spli
   assertReadable(out);
 });
 
-test("format: 1412 confidence is the copy-rate gap only", () => {
+test("format: 1412 confidence is the primary metric's gap only", () => {
   const conf = section(text(load(1412)), "Confidence").join("\n");
   assert.match(conf, /control 57\.6% \(106\/184\)/);
   assert.match(conf, /haiku 50\.0% \(108\/216\)/);
@@ -51,13 +51,13 @@ test("format: 1412 confidence is the copy-rate gap only", () => {
 test("format: 1412 business shows cost and the failed quality test, worded as not shown", () => {
   const biz = section(text(load(1412)), "Business").join("\n");
   assert.match(biz, /control \$0\.0191, haiku \$0\.000516 \(−97\.3%\)/);
-  assert.match(biz, /quality limit −3 pts → not met: could not show haiku is within 3 pts/);
+  assert.match(biz, /quality limit −3 pts on copy rate → not met: could not show haiku is within 3 pts/);
 });
 
 test("format: 1412 verdict line", () => {
   const verdict = section(text(load(1412)), "Verdict").join(" ");
   assert.match(verdict, /^Verdict +KEEP_CONTROL: /);
-  assert.match(verdict, /could not show haiku is within 3 pts/i);
+  assert.match(verdict, /could not show haiku is within 3 points of control on copy rate/i);
   assert.match(verdict, /−17\.4/);
 });
 
@@ -93,7 +93,7 @@ test("format: NEED_MORE_DATA shows the numbers and how many more are needed", ()
 
 test("format: SHIP_VARIANT says the quality limit is met", () => {
   const out = text(shipSnapshot());
-  assert.match(section(out, "Business").join("\n"), /quality limit −3 pts → met: haiku is within 3 pts/);
+  assert.match(section(out, "Business").join("\n"), /quality limit −3 pts on copy rate → met: haiku is within 3 pts/);
   assert.match(section(out, "Verdict")[0]!, /^Verdict +SHIP_VARIANT: /);
   assertReadable(out);
 });
@@ -115,4 +115,13 @@ test("format: long reasons wrap under the label instead of running past the limi
   const verdict = section(text(load(1434)), "Verdict");
   assert.ok(verdict.length > 1, "1434's reason is long enough to wrap");
   for (const l of verdict.slice(1)) assert.match(l, /^ {12}\S/);
+});
+
+test("format: the metric's own name and the chosen margin, never a hard-coded copy rate", () => {
+  const s = shipSnapshot() as any;
+  s.experiment.metrics[0].metric_name = "Checkout rate";
+  const out = formatReport(buildReport(s, undefined, { marginPoints: -2.5 }));
+  assert.match(section(out, "Business").join("\n"), /quality limit −2\.5 pts on checkout rate → met: haiku is within 2\.5 pts/);
+  assert.match(section(out, "Verdict").join(" "), /keeps the checkout rate within 2\.5 points of control .* > −2\.5\)/);
+  assert.doesNotMatch(out, /copy/i);
 });

@@ -19,6 +19,7 @@ test("doctor args: defaults", () => {
     dryRun: false,
     override: null,
     rollback: false,
+    marginPoints: -3,
   });
 });
 
@@ -100,8 +101,9 @@ test("doctor args: replay takes one .json path and --json", () => {
     command: "replay",
     file: "data/snapshots/simulation-experiment-1434.json",
     json: false,
+    marginPoints: -3,
   });
-  assert.deepEqual(parseDoctorArgs(["replay", "--json", "x.json"]), { command: "replay", file: "x.json", json: true });
+  assert.deepEqual(parseDoctorArgs(["replay", "--json", "x.json"]), { command: "replay", file: "x.json", json: true, marginPoints: -3 });
 });
 
 test("doctor args: replay rejects a missing, extra or non-.json path", () => {
@@ -123,4 +125,22 @@ test("doctor args: replay rejects every live-only flag", () => {
 
 test("doctor args: check still wants an id, not a file", () => {
   rejects(["check", "data/snapshots/simulation-experiment-1412.json"]);
+});
+
+test("doctor args: --margin is the allowed drop in points, stored negative", () => {
+  assert.equal(live(["check", "1", "--margin", "3"]).marginPoints, -3);
+  assert.equal(live(["rollout", "1", "--margin=1.5"]).marginPoints, -1.5);
+  assert.equal(live(["explain", "1", "--margin", "50"]).marginPoints, -50);
+  assert.equal(live(["check", "1", "--margin", "0.5"]).marginPoints, -0.5);
+  const r = parseDoctorArgs(["replay", "x.json", "--margin", "2"]);
+  assert.equal(r.marginPoints, -2);
+});
+
+for (const bad of ["", "0", "0.0", "-3", "+3", "50.1", "51", "100", "1.25", "3.", ".5", "abc", "3pts", " 3", "1e1", "NaN", "Infinity"]) {
+  test(`doctor args: rejects --margin ${JSON.stringify(bad)}`, () => rejects(["check", "1", `--margin=${bad}`]));
+}
+
+test("doctor args: --margin needs a value and can't repeat", () => {
+  rejects(["check", "1", "--margin"]);
+  rejects(["check", "1", "--margin", "2", "--margin", "3"]);
 });

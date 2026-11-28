@@ -218,3 +218,34 @@ test("variant keys come from the data, not a hard-coded name", () => {
   assert.deepEqual(r.arms.variants, ["sonnet"]);
   assert.equal(r.verdict, "SHIP_VARIANT");
 });
+
+test("--margin: the same data ships or not depending on the margin set in advance", () => {
+  const s = synthetic({ exposures: { control: 4000, haiku: 4000 }, copies: { control: 2400, haiku: 2396 } });
+  const ciLow = buildReport(s).primary!.ciLowPoints; // about −2.2
+  assert.equal(buildReport(s, undefined, { marginPoints: -3 }).verdict, "SHIP_VARIANT");
+  const strict = buildReport(s, undefined, { marginPoints: -2 });
+  assert.equal(strict.verdict, "KEEP_CONTROL");
+  assert.equal(strict.primary!.marginPoints, -2);
+  assert.match(strict.reason, /within 2 points of control on copy rate .*below −2\)/);
+  assert.ok(ciLow < -2 && ciLow > -3);
+});
+
+test("--margin: a wide margin can turn 1412 into a ship, and the reason names it", () => {
+  const r = buildReport(load(1412), undefined, { marginPoints: -20 });
+  assert.equal(r.verdict, "SHIP_VARIANT");
+  assert.match(r.reason, /within 20 points of control/);
+});
+
+test("--margin: a margin of zero or above is a programming error", () => {
+  assert.throws(() => buildReport(load(1412), undefined, { marginPoints: 0 }), RangeError);
+  assert.throws(() => buildReport(load(1412), undefined, { marginPoints: 3 }), RangeError);
+});
+
+test("the reason uses the primary metric's own name", () => {
+  const s = synthetic({ exposures: { control: 184, haiku: 216 }, copies: { control: 106, haiku: 108 } }) as any;
+  s.experiment.metrics[0].metric_name = "Signup rate";
+  const r = buildReport(s);
+  assert.equal(r.verdict, "KEEP_CONTROL");
+  assert.match(r.reason, /on signup rate/);
+  assert.doesNotMatch(r.reason, /copy/i);
+});

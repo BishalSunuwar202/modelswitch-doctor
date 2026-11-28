@@ -186,8 +186,10 @@ export function rolloutSummary(r: Report, s: Snapshot): { kind: "refuse" | "noop
 }
 export const replayRollout = (r: Report, s: Snapshot) => rolloutSummary(r, s).lines;
 
-export function formatReplay(file: string, s: Snapshot): string {
-  const r = buildReport(s);
+const opts = (marginPoints?: number) => (marginPoints === undefined ? {} : { marginPoints });
+
+export function formatReplay(file: string, s: Snapshot, marginPoints?: number): string {
+  const r = buildReport(s, undefined, opts(marginPoints));
   const explanation = explainPathFor(file);
   return [
     ...labelled("Replay", [`${shown(file)} (offline: no keys, no network)`]),
@@ -197,7 +199,7 @@ export function formatReplay(file: string, s: Snapshot): string {
   ].join("\n");
 }
 
-export function replayJson(file: string, s: Snapshot) {
-  const report = buildReport(s);
+export function replayJson(file: string, s: Snapshot, marginPoints?: number) {
+  const report = buildReport(s, undefined, opts(marginPoints));
   return { file: shown(file), report, rollout: rolloutSummary(report, s), explanation: explainPathFor(file) };
 }
