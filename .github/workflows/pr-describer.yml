@@ -1,0 +1,35 @@
+# Opened or ready for review: Flagsmith picks Opus or Haiku and the description is written into the PR.
+# Merged: if that description is still there, Flagsmith records it as used.
+# Setup: repository secrets ANTHROPIC_API_KEY and FLAGSMITH_SERVER_KEY (Settings → Secrets and variables → Actions).
+name: PR Describer
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-describer-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  describe:
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # At merge, run the action from the base branch: the PR's merge ref can be gone by then.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.action == 'closed' && github.event.pull_request.base.ref || github.ref }}
+          persist-credentials: false
+
+      # Other repositories use: BishalSunuwar202/modelswitch-doctor@main
+      - uses: ./
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          flagsmith-server-key: ${{ secrets.FLAGSMITH_SERVER_KEY }}
+          append: ${{ vars.MODELSWITCH_APPEND || 'false' }}

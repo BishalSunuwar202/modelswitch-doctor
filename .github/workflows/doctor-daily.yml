@@ -1,0 +1,51 @@
+# Every morning, the Doctor checks the experiment and keeps the verdict: in the job summary, and
+# the full report as a downloadable artifact. Read-only: it never ends an experiment or changes a
+# flag. Shipping still goes through the skill or `doctor rollout`, with a human typing the approval.
+# Setup: repository variable MODELSWITCH_EXPERIMENT_ID (and MODELSWITCH_DOCTOR_ENV: sim, prod or
+# dev, default prod), and secret FLAGSMITH_ADMIN_API_KEY. Without the variable, the job is skipped.
+name: Doctor daily check
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 03:30 UTC, 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: vars.MODELSWITCH_EXPERIMENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      EXPERIMENT_ID: ${{ vars.MODELSWITCH_EXPERIMENT_ID }}
+      DOCTOR_ENV: ${{ vars.MODELSWITCH_DOCTOR_ENV || 'prod' }}
+      FLAGSMITH_ADMIN_API_KEY: ${{ secrets.FLAGSMITH_ADMIN_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The Doctor validates the id and environment itself; they reach it as variables, never pasted into the script.
+      - name: Check
+        run: |
+          set -o pipefail
+          npm run -s doctor -- check "$EXPERIMENT_ID" --env "$DOCTOR_ENV" --json > doctor-report.json
+          {
+            echo "### ModelSwitch Doctor: experiment $EXPERIMENT_ID ($DOCTOR_ENV)"
+            echo '```'
+            npm run -s doctor -- check "$EXPERIMENT_ID" --env "$DOCTOR_ENV"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doctor-report-${{ github.run_id }}
+          path: doctor-report.json
+          retention-days: 90
