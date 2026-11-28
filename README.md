@@ -10,6 +10,15 @@
 
 > We didn't build an agent that always says yes. We built one that knows when not to ship.
 
+**"Is the cheaper model better?" is the wrong question.** It almost never is, and it doesn't need to be. The question that pays is "is it no more than 3 points worse, at under 3% of the cost?" That is a *non-inferiority* test: the team writes down the margin before the experiment starts, and the cheaper model ships only if the whole 95% confidence interval stays above it. A plain A/B test can't answer this: "no significant difference" from 200 users is not evidence that two models are equally good.
+
+```
+Business    Cost per generation: control $0.0191, haiku $0.000516 (−97.3%)
+            quality limit −3 pts on copy rate → not met: could not show haiku is within 3 pts (CI low −17.4)
+Verdict     KEEP_CONTROL: Could not show haiku is within 3 points of control on copy rate (95% CI lower bound
+            −17.4 is below −3).
+```
+
 **Why not just a model leaderboard?** Leaderboards rank models from a handful of test runs: 4 correct out of 5 against 3 out of 5 is shown as a 20-point lead, when statistically the two can't be told apart. The Doctor would call that `NEED_MORE_DATA`. A leaderboard tells you which model looked best on a few tries; ModelSwitch Doctor tells you whether it's safe to switch your real users, and then switches them safely.
 
 ## Try the Doctor in 30 seconds, with no keys
@@ -22,6 +31,19 @@ npm run doctor -- replay data/snapshots/simulation-experiment-1412.json   # KEEP
 ```
 
 `replay` runs the same rules on a saved snapshot of a real Flagsmith experiment. It needs no API keys, makes no network calls and calls no AI, so you can check that every verdict below comes from fixed rules, not from a model's opinion.
+
+## Run it on your own experiment
+
+The Doctor isn't tied to our app. It works on any Flagsmith experiment with one variant against control, and reads the metrics from the experiment itself. You need the [Flagsmith CLI](https://github.com/Flagsmith/flagsmith-cli) (logged in with `flagsmith login`), `jq` and Node 20+.
+
+```
+KEY=<environment client key>; ID=<experiment id>; A=api/v1/environments/$KEY/experiments/$ID
+jq -n --argjson e "$(flagsmith api $A/)" --argjson x "$(flagsmith api $A/exposures/)" --argjson r "$(flagsmith api $A/results/)" \
+  '{experiment: $e, exposures: $x, results: $r}' > experiment.json
+npx -y github:BishalSunuwar202/modelswitch-doctor replay experiment.json --margin 3
+```
+
+Set `--margin` (how many points worse the variant may be) before you look at the results. To let a coding agent make the whole decision and the staged rollout, copy [`skills/flagsmith-ship-winner`](skills/flagsmith-ship-winner/SKILL.md) into your project's `.claude/skills/` and ask: "should experiment 1468 ship?"
 
 ## The question
 
