@@ -146,10 +146,15 @@ The rules decide; the AI only explains. Full reference: [`src/doctor/README.md`]
 
 ### The agent skill (Track 04)
 
-[`skills/flagsmith-ship-winner/SKILL.md`](skills/flagsmith-ship-winner/SKILL.md) teaches a coding agent the same procedure using the Flagsmith CLI: read the experiment with `flagsmith api … --jq`, get the verdict from `doctor check --json`, then act on it. Every write is a gated step: the agent shows the plan and the rollback, waits for the human to type the approval word in chat, runs one command (`flagsmith api …/complete/` or `flagsmith flag update pr_model --weight haiku=N --yes`) and logs it.
+[`skills/flagsmith-ship-winner/SKILL.md`](skills/flagsmith-ship-winner/SKILL.md) teaches a coding agent the same procedure using only the Flagsmith CLI, and it works on **any** one-variant Flagsmith experiment in any project. Nothing in it is specific to this repo:
 
-- **Token use:** the skill is about 1.3k tokens. A run in a fresh Claude Code session answering two questions (1434 → BROKEN, 1412 → KEEP_CONTROL, already completed) took 2.8k output tokens and 42 s of API time, because every command's output is filtered to about 10 lines instead of Flagsmith's full JSON.
-- Tested commands: `flagsmith auth status`, `flagsmith api` (read and complete), `flagsmith flag get --jq`, and `flagsmith flag update --weight`, which works with v2 feature versioning.
+1. It finds the project and environment with `flagsmith project list` and `flagsmith environment list` (or from `flagsmith.json`), and asks the human for the margin before showing any results.
+2. It saves the experiment as a snapshot with three `flagsmith api` reads, so the CLI's own login does the reading.
+3. It gets the verdict from `npx -y github:BishalSunuwar202/modelswitch-doctor replay <snapshot> --margin <points> --json`. That runs offline and needs no API keys.
+4. It acts on the verdict. Every write is a gated step: the agent shows the plan and the rollback, waits for the human to type the approval word in chat (`production` for a production environment), runs one command (`flagsmith api …/complete/` or `flagsmith flag update <feature> --weight <variant>=N --yes`) and logs it to `ROLLOUT_LOG.md`.
+
+- **Token use:** the skill is about 1.8k tokens. Every command's output is filtered with `--jq` to about 10 lines instead of Flagsmith's full JSON. The earlier version of the skill (1.3k tokens, with this project's keys built in) answered two questions in a fresh Claude Code session (1434 → BROKEN, 1412 → KEEP_CONTROL, already completed) in 2.8k output tokens and 42 s of API time.
+- Tested commands: `flagsmith auth status`, `flagsmith project list`, `flagsmith environment list`, `flagsmith api` (read and complete), `flagsmith flag get --jq`, and `flagsmith flag update --weight`, which works with v2 feature versioning. The snapshot and `npx` verdict steps were run on 1434 (BROKEN) and 1468 (NEED_MORE_DATA) from an empty folder with no keys set.
 
 ## How Flagsmith is used
 
@@ -160,7 +165,7 @@ The rules decide; the AI only explains. Full reference: [`src/doctor/README.md`]
 | Node SDK `getExperimentFlag`, `trackEvent`, `close()` on shutdown | app and simulator |
 | Separate environments: Production (real visitors), Simulation (simulated users), Development (testing) | real and simulated data never mix |
 | Management API: experiment detail, exposures, results and their refresh, complete, v2 feature versions | the Doctor |
-| Flagsmith CLI: `api`, `flag get`, `flag update --weight` | the skill |
+| Flagsmith CLI: `project list`, `environment list`, `api`, `flag get`, `flag update --weight` | the skill |
 
 ## Run it yourself
 
