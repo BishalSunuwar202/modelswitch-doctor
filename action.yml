@@ -1,0 +1,46 @@
+name: ModelSwitch PR Describer
+description: Writes pull request descriptions with the model your Flagsmith experiment picks, and records which ones are still there at merge, so the ModelSwitch Doctor can judge a cheaper model on real work.
+author: BishalSunuwar202
+branding:
+  icon: git-pull-request
+  color: purple
+
+inputs:
+  anthropic-api-key:
+    description: Claude API key, from a repository secret. Fork pull requests get no secrets, and the run then skips with a note.
+    required: false
+  flagsmith-server-key:
+    description: Server-side key of the Flagsmith environment that runs the experiment on the pr_model flag, from a repository secret.
+    required: false
+  github-token:
+    description: Token that can read the pull request and update its body. The default job token is enough with `pull-requests write` permission.
+    default: ${{ github.token }}
+  append:
+    description: "true adds the description below one the author already wrote. By default the action only fills empty descriptions."
+    default: "false"
+  dry-run:
+    description: "true reads the pull request and its diff, then stops: no Flagsmith or Claude calls, no changes."
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+    - name: Describe or record
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: node_modules/.bin/tsx src/action/main.ts
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        FLAGSMITH_SERVER_KEY: ${{ inputs.flagsmith-server-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        MODELSWITCH_APPEND: ${{ inputs.append }}
+        MODELSWITCH_DRY_RUN: ${{ inputs.dry-run }}
