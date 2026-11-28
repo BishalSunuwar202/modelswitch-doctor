@@ -1,18 +1,22 @@
-# PR Describer + Experiment Doctor
+# ModelSwitch Doctor
 
-**Can we switch to a 97% cheaper AI model without losing users?** We built a small AI product, ran a real Flagsmith experiment on it, and built the tool that decides the answer from evidence: it catches broken experiment data, refuses to guess on too little data, and rolls a winner out only with a human approving every step.
+**Evidence-driven AI model migration and safe rollout, built on Flagsmith.**
 
-- **Live app:** https://pr-describer.onrender.com (free plan: the first visit after a quiet spell takes about 50 s)
+**Can we switch to a 97% cheaper AI model without losing users?** ModelSwitch Doctor answers that from a live Flagsmith experiment. It checks that the experiment data can be trusted, refuses to guess on too little data, judges the cheaper model against a limit set before any results, and rolls it out in stages with a human approving every step. To prove it on a real decision, we built a small AI product (a PR describer), put Claude Opus and Claude Haiku behind a Flagsmith flag, and let the Doctor decide.
+
+- **Live test app (the PR describer):** https://pr-describer.onrender.com (free plan: the first visit after a quiet spell takes about 50 s)
 - **Demo video:** _link added at submission_
 - **Hackathon:** Flagsmith "Toggle Wars", Tracks 01, 02 and 04
 
 > We didn't build an agent that always says yes. We built one that knows when not to ship.
 
+**Why not just a model leaderboard?** Leaderboards rank models from a handful of test runs: 4 correct out of 5 against 3 out of 5 is shown as a 20-point lead, when statistically the two can't be told apart. The Doctor would call that `NEED_MORE_DATA`. A leaderboard tells you which model looked best on a few tries; ModelSwitch Doctor tells you whether it's safe to switch your real users, and then switches them safely.
+
 ## Try the Doctor in 30 seconds, with no keys
 
 ```
-git clone https://github.com/BishalSunuwar202/pr-describer-experiment.git
-cd pr-describer-experiment && npm ci
+git clone https://github.com/BishalSunuwar202/modelswitch-doctor.git
+cd modelswitch-doctor && npm ci
 npm run doctor -- replay data/snapshots/simulation-experiment-1434.json   # BROKEN: catches bad logging
 npm run doctor -- replay data/snapshots/simulation-experiment-1412.json   # KEEP_CONTROL: cheaper isn't proven good enough
 ```
@@ -92,7 +96,7 @@ The live app runs the same experiment on Production. With fewer than 50 visitors
 
  Simulator ──same SDK calls, 400 users──▶ Flagsmith (Simulation)
 
- Experiment Doctor (CLI) ◀── Management API: experiment, exposures, results
+ ModelSwitch Doctor (CLI) ◀── Management API: experiment, exposures, results
    check    fixed rules → BROKEN / NEED_MORE_DATA / SHIP_VARIANT / KEEP_CONTROL
    explain  one Claude call turns the numbers into plain English; it can't change the verdict
    rollout  end experiment → haiku 10% → 50% → 100%, a typed "yes" before each step, audit log
@@ -124,7 +128,7 @@ Real outputs and real costs, simulated users.
 
 Haiku's descriptions were slightly *longer* and still scored lower, so length bias doesn't explain the gap.
 
-### The Experiment Doctor (Track 02)
+### ModelSwitch Doctor (Track 02)
 
 The rules decide; the AI only explains. Full reference: [`src/doctor/README.md`](src/doctor/README.md).
 
@@ -198,7 +202,7 @@ Total Claude API spend for the whole project was about $1.51 of a $5 prepaid bud
 | `src/app/` | Express server, routes, limits, validation |
 | `src/shared/` | the generation prompt, models, pricing, Flagsmith SDK and Management API clients |
 | `src/bank/`, `src/sim/` | the generation bank, the judge, the simulator |
-| `src/doctor/` | the Experiment Doctor |
+| `src/doctor/` | ModelSwitch Doctor |
 | `skills/flagsmith-ship-winner/` | the agent skill |
 | `data/` | the bank, simulation runs, experiment snapshots, saved explanations |
 | `public/` | the web page |

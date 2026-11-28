@@ -1,5 +1,5 @@
 {
-  "name": "pr-describer-experiment",
+  "name": "modelswitch-doctor",
   "version": "0.1.0",
   "private": true,
   "description": "PR-description generator that A/B tests Claude Opus vs Haiku with Flagsmith Experimentation, plus an Experiment Doctor CLI.",
