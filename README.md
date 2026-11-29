@@ -5,7 +5,7 @@
 **Can we switch to a 97% cheaper AI model without losing users?** ModelSwitch Doctor answers that from a live Flagsmith experiment. It checks that the experiment data can be trusted, refuses to guess on too little data, judges the cheaper model against a limit set before any results, and rolls it out in stages with a human approving every step. To prove it on a real decision, we built a small AI product (a PR describer), put Claude Opus and Claude Haiku behind a Flagsmith flag, and let the Doctor decide.
 
 - **Live test app (the PR describer):** https://pr-describer.onrender.com (free plan: the first visit after a quiet spell takes about 50 s)
-- **Demo video:** _link added at submission_
+- **Demo video:** [youtu.be/j2bDuIres3Y](https://youtu.be/j2bDuIres3Y) (3 min, subtitled)
 - **Hackathon:** Flagsmith "Toggle Wars", Tracks 01, 02 and 04
 
 > We didn't build an agent that always says yes. We built one that knows when not to ship.
@@ -175,7 +175,7 @@ jobs:
 - **The verdict is kept automatically.** [`doctor-daily.yml`](.github/workflows/doctor-daily.yml) runs `doctor check` every morning and stores the verdict in the job summary, with the full JSON report as an artifact for 90 days. It is read-only: shipping still needs a human typing the approval word.
 - **Run it in its own Flagsmith environment.** "Kept at merge" per pull request isn't the same measurement as "copied" per browser, so don't mix the two in one experiment.
 
-This repository runs the Action on its own pull requests ([`pr-describer.yml`](.github/workflows/pr-describer.yml)). The code is in [`src/action/`](src/action/), with 36 tests covering every rule above.
+This repository runs the Action on its own pull requests ([`pr-describer.yml`](.github/workflows/pr-describer.yml)); [#1](https://github.com/BishalSunuwar202/modelswitch-doctor/pull/1) is the first one, described on open and recorded as used at merge. The code is in [`src/action/`](src/action/), with 36 tests covering every rule above.
 
 ### The simulation
 
@@ -218,7 +218,7 @@ The rules decide; the AI only explains. Full reference: [`src/doctor/README.md`]
 3. It gets the verdict from `npx -y github:BishalSunuwar202/modelswitch-doctor replay <snapshot> --margin <points> --json`. That runs offline and needs no API keys.
 4. It acts on the verdict. Every write is a gated step: the agent shows the plan and the rollback, waits for the human to type the approval word in chat (`production` for a production environment), runs one command (`flagsmith api …/complete/` or `flagsmith flag update <feature> --weight <variant>=N --yes`) and logs it to `ROLLOUT_LOG.md`.
 
-- **Token use:** the skill is about 1.8k tokens. Every command's output is filtered with `--jq` to about 10 lines instead of Flagsmith's full JSON. The earlier version of the skill (1.3k tokens, with this project's keys built in) answered two questions in a fresh Claude Code session (1434 → BROKEN, 1412 → KEEP_CONTROL, already completed) in 2.8k output tokens and 42 s of API time.
+- **Token use:** the skill is about 1.8k tokens. Every command's output is filtered with `--jq` to about 10 lines instead of Flagsmith's full JSON. The earlier version of the skill (1.3k tokens, with this project's keys built in) answered two questions in a fresh Claude Code session (1434 → BROKEN, 1412 → KEEP_CONTROL, already completed) in 2.8k output tokens and 42 s of API time. The current skill, recorded for the demo video, answered "should experiment 1412 in Simulation ship?" (KEEP_CONTROL, read-only, nothing to approve) in 9 API calls and 2,675 output tokens, with 30.6k input tokens written to the prompt cache and 490k read from it (mostly Claude Code's own context, re-read each turn).
 - Tested commands: `flagsmith auth status`, `flagsmith project list`, `flagsmith environment list`, `flagsmith api` (read and complete), `flagsmith flag get --jq`, and `flagsmith flag update --weight`, which works with v2 feature versioning. The snapshot and `npx` verdict steps were run on 1434 (BROKEN) and 1468 (NEED_MORE_DATA) from an empty folder with no keys set.
 
 ## How Flagsmith is used
