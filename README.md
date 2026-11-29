@@ -170,6 +170,7 @@ jobs:
 ```
 
 - **Safe to put in a PR body.** The model's text can't notify anyone (`@mentions` are defanged), can't close issues on merge (`fixes #12` is defanged) and can't fake the markers. The job summary never names the model, so reviewers aren't biased.
+- **Every run says what it did** in its job summary: the description it wrote and its cost, the reason it skipped, or that a merged description was recorded as used.
 - **Fork pull requests** get no secrets from GitHub; the run then passes with a note instead of failing.
 - **The verdict is kept automatically.** [`doctor-daily.yml`](.github/workflows/doctor-daily.yml) runs `doctor check` every morning and stores the verdict in the job summary, with the full JSON report as an artifact for 90 days. It is read-only: shipping still needs a human typing the approval word.
 - **Run it in its own Flagsmith environment.** "Kept at merge" per pull request isn't the same measurement as "copied" per browser, so don't mix the two in one experiment.
